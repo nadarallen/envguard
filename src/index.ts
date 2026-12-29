@@ -14,6 +14,7 @@ export {
 	type TypedSchema,
 } from "./schema/builders.ts";
 export { compileJsonSchema } from "./schema/json.ts";
+export { loadSchema } from "./schema/load.ts";
 export {
 	type Schema,
 	SchemaError,

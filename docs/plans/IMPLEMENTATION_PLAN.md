@@ -143,7 +143,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/schema`
 - **DoD:** standard DoD.
 
-### [ ] T2.3 Schema loader and `envguard` self-resolution
+### [x] T2.3 Schema loader and `envguard` self-resolution
 - **Files:** `src/schema/load.ts`, `src/schema/resolve-hook.ts`, `test/schema/load.test.ts`, `test/fixtures/schemas/{ts,mjs,json}/`.
 - **Signatures:** `findSchema(cwd: string, exists: (p: string) => boolean): string | null`; `loadSchema(path?: string, cwd = process.cwd()): Promise<Schema>`.
 - **Behaviour:** discovery order `env.schema.ts`, `.mts`, `.mjs`, `.js`, `.json`. JS/TS: register resolve hook once (maps specifier `envguard` → this package's `src/index.ts` or `dist/index.js`, whichever is running), `import(pathToFileURL(p))`, take `default` export; accept a `TypedSchema` or a plain JSON-shaped object (passed to `compileJsonSchema`). `.ts` on Node without type stripping → `SchemaError` with the hint from ARCHITECTURE §6.

@@ -32,8 +32,8 @@ export const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export class SchemaError extends Error {
 	readonly path?: string;
 
-	constructor(message: string, path?: string) {
-		super(message);
+	constructor(message: string, path?: string, options?: ErrorOptions) {
+		super(message, options);
 		this.name = "SchemaError";
 		if (path !== undefined) {
 			this.path = path;
