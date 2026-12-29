@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import type { Diagnostic } from "../../report/diagnostic.ts";
 import { compileJsonSchema } from "../../schema/json.ts";
 import { loadSchema } from "../../schema/load.ts";
 import { type Schema, SchemaError } from "../../schema/model.ts";
@@ -7,6 +8,27 @@ import type { Io } from "../io.ts";
 export function toRelativePosix(cwd: string, targetPath: string): string {
 	const rel = path.relative(cwd, targetPath);
 	return rel.split(path.sep).join("/");
+}
+
+/**
+ * GitHub places an annotation by the path from the top of the checkout, but
+ * reports name files from the working directory. Paths of EG022 come from git
+ * and are complete already.
+ */
+export function withAnnotationPaths(
+	diagnostics: readonly Diagnostic[],
+	io: Io,
+): Diagnostic[] {
+	const workspace = io.env.GITHUB_WORKSPACE;
+	const prefix = workspace ? toRelativePosix(workspace, io.cwd) : "";
+	if (prefix === "" || prefix.startsWith("..") || path.isAbsolute(prefix)) {
+		return [...diagnostics];
+	}
+	return diagnostics.map((d) =>
+		d.file === undefined || d.code === "EG022"
+			? d
+			: { ...d, file: path.posix.join(prefix, d.file) },
+	);
 }
 
 export async function resolveAndLoadSchema(

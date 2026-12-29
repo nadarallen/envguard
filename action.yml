@@ -1,0 +1,78 @@
+name: envguard
+description: Validate .env files against a typed schema, find drift and leaked secrets, and annotate the exact line.
+author: Allen Nadar
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  schema:
+    description: Schema file. Empty finds env.schema.json, .ts, .mts, .mjs or .js by itself.
+    default: ""
+  env-file:
+    description: Env file to validate.
+    default: .env
+  example:
+    description: Example file for the drift and secret checks.
+    default: .env.example
+  from-process:
+    description: "true validates the environment variables of the job instead of a file."
+    default: "false"
+  strict:
+    description: "true makes variables that are not in the schema an error."
+    default: "false"
+  scan:
+    description: "true also scans every tracked .env* file for secrets."
+    default: "true"
+  working-directory:
+    description: Folder to run in.
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+
+    - name: Run envguard
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_SCHEMA: ${{ inputs.schema }}
+        INPUT_ENV_FILE: ${{ inputs.env-file }}
+        INPUT_EXAMPLE: ${{ inputs.example }}
+        INPUT_FROM_PROCESS: ${{ inputs.from-process }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_SCAN: ${{ inputs.scan }}
+      run: |
+        # Inputs arrive as environment variables and stay quoted: none of them is run as code.
+        is_true() {
+          case "$2" in
+            true) return 0 ;;
+            false) return 1 ;;
+            *) echo "::error::envguard: the input '$1' must be true or false"; exit 2 ;;
+          esac
+        }
+        args=(check --format github --env "$INPUT_ENV_FILE" --example "$INPUT_EXAMPLE")
+        if [ -n "$INPUT_SCHEMA" ]; then args+=(--schema "$INPUT_SCHEMA"); fi
+        if is_true from-process "$INPUT_FROM_PROCESS"; then args+=(--from-process); fi
+        if is_true strict "$INPUT_STRICT"; then args+=(--strict); fi
+        files=()
+        if is_true scan "$INPUT_SCAN"; then
+          if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            while IFS= read -r -d '' file; do files+=("$file"); done < <(git ls-files -z -- '.env*' '**/.env*')
+          else
+            echo "::warning::envguard: this folder is not a git checkout, so no tracked .env files were scanned"
+          fi
+        fi
+
+        # Both reports are shown, and the step fails if either command fails.
+        code=0
+        node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}" || code=$?
+        if [ "${#files[@]}" -gt 0 ]; then
+          node "$GITHUB_ACTION_PATH/src/cli.ts" scan --format github -- "${files[@]}" || code=$?
+        fi
+        if [ "$code" -eq 0 ]; then echo "envguard: no errors found"; fi
+        exit "$code"

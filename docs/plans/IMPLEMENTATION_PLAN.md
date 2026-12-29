@@ -391,7 +391,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 > Note: A hook that carries the marker but was changed by hand is kept unless `--force` is given, for `install` and `uninstall`. A foreign hook, a symbolic link or a folder is never removed.
 > Note: `package.json` gets a `prepare` script (`npm run build`). The pre-commit framework installs from a clone of this repository, which has no `dist/`.
 
-### [ ] T7.2 Composite GitHub Action
+### [x] T7.2 Composite GitHub Action
 - **Files:** `action.yml`, `.github/workflows/action-selftest.yml`, `examples/demo/{env.schema.json,.env.example,.env.ci}`.
 - **Behaviour:** ARCHITECTURE §4.4. Inputs map 1:1 to CLI flags; runs with `--format github`. Self-test workflow uses `uses: ./` twice: once on a valid fixture (must pass) and once on the broken demo with `continue-on-error: true` followed by a step asserting the previous step's `outcome == 'failure'`.
 - **Tests:** `test/action.test.ts`:
@@ -400,6 +400,10 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Edge cases:** `working-directory` with spaces (quote in the script).
 - **Acceptance:** `npx vitest run test/action.test.ts` locally; self-test workflow green on GitHub after push.
 - **DoD:** standard DoD + self-test workflow green.
+
+> Note: The self-test workflow has not run on GitHub yet: UNVERIFIED until the first push. The script of the action runs here in `test/action.test.ts`.
+> Note: A tracked `.env.ci` is a finding by itself (EG022), so the workflow validates a copy outside git. The copy is also its own example file, because the demo's `.env.example` holds a fake secret on purpose (T9.1).
+> Note: With `--format github` the paths are written from `GITHUB_WORKSPACE`, so that annotations land on the right file when `working-directory` is a subfolder.
 
 ---
 

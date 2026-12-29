@@ -11,7 +11,7 @@ import { sanitizeText } from "../../report/sanitize.ts";
 import { formatText } from "../../report/text.ts";
 import { checkSkippable, type ScanMode, scanText } from "../../secrets/scan.ts";
 import type { Io } from "../io.ts";
-import { toRelativePosix } from "./shared.ts";
+import { toRelativePosix, withAnnotationPaths } from "./shared.ts";
 
 export interface ScanCommandOptions {
 	files: string[];
@@ -146,7 +146,13 @@ export async function runScan(
 
 	const sorted = sortDiagnostics(diagnostics);
 	const summary = summarize(sorted);
-	emitReport(sorted, opts.format, io);
+	emitReport(
+		opts.format === "github" && !opts.staged
+			? withAnnotationPaths(sorted, io)
+			: sorted,
+		opts.format,
+		io,
+	);
 	if (
 		opts.staged &&
 		opts.format === "text" &&

@@ -15,7 +15,11 @@ import { trackedEnvFindings } from "../../secrets/git.ts";
 import { scanParsed } from "../../secrets/scan.ts";
 import { type Source, validate } from "../../validate/validate.ts";
 import type { Io } from "../io.ts";
-import { resolveAndLoadSchema, toRelativePosix } from "./shared.ts";
+import {
+	resolveAndLoadSchema,
+	toRelativePosix,
+	withAnnotationPaths,
+} from "./shared.ts";
 
 export interface CheckOptions {
 	schema?: string;
@@ -144,7 +148,7 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 	if (opts.format === "json") {
 		io.stdout(formatJson(sorted));
 	} else if (opts.format === "github") {
-		io.stdout(formatGithub(sorted));
+		io.stdout(formatGithub(withAnnotationPaths(sorted, io)));
 	} else {
 		const useColor =
 			io.isTTY &&

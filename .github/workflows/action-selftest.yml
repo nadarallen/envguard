@@ -1,0 +1,46 @@
+name: Action self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tracked .env file is a finding by itself, so the valid run uses a copy outside git.
+      - name: Copy the valid environment to a folder with a space in its name
+        run: |
+          mkdir -p "$RUNNER_TEMP/valid demo"
+          cp examples/demo/env.schema.json examples/demo/.env.ci "$RUNNER_TEMP/valid demo/"
+
+      - name: A valid environment passes
+        uses: ./
+        with:
+          working-directory: ${{ runner.temp }}/valid demo
+          env-file: .env.ci
+          example: .env.ci
+
+      - name: The broken demo fails
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: examples/demo
+
+      - name: Check that the broken demo failed
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+        run: test "$OUTCOME" = failure
