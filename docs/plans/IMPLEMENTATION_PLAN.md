@@ -69,7 +69,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M1 — `.env` parser (5 h) — FR-01, FR-02, FR-08 (duplicates)
 
-### [ ] T1.1 Tokeniser and entries
+### [x] T1.1 Tokeniser and entries
 - **Files:** `src/parse/dotenv.ts`, `test/parse/dotenv.test.ts`, `test/fixtures/parse/*.env`.
 - **Signature:** `parseDotenv(text: string, file = ".env"): ParsedFile` (types in ARCHITECTURE §3).
 - **Behaviour:** state-machine parser per ARCHITECTURE §5. Strips UTF-8 BOM; normalises `\r\n` to `\n` while keeping line numbers; ignores blank lines and `#` comments; accepts `export KEY=…`; whitespace around `=` allowed; unquoted values trimmed and cut at the first ` #` (space-hash); `allow` true when the line's trailing comment contains `envguard-allow`.
