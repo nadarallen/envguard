@@ -1,6 +1,6 @@
 {
 	"name": "envguard",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"type": "module",
 	"license": "MIT",
@@ -20,6 +20,7 @@
 		"dist",
 		"action.yml",
 		"README.md",
+		"CHANGELOG.md",
 		"LICENSE"
 	],
 	"scripts": {

@@ -422,13 +422,14 @@ No hosting target is needed: envguard has no server component. GitHub Actions is
 > Note: Every job's commands ran on the developer's computer (Linux, Node 26). GitHub itself, Windows and Node 22 and 24 are UNVERIFIED until the first push; the badge shows nothing before that.
 > Note: `dogfood` checks the demo with `--no-secrets`, because its tracked env files and its fake secret are findings on purpose. A second step scans all other tracked files.
 
-### [ ] T8.2 Release workflow (GitHub Release only)
+### [x] T8.2 Release workflow (GitHub Release only)
 - **Files:** `.github/workflows/release.yml`, `CHANGELOG.md`, `test/version.test.ts`.
 - **Behaviour:** on tag `v*.*.*`: run `npm ci && npm run check && npm run build`, verify tag equals `package.json` version, `npm pack`, `gh release create "$TAG" envguard-*.tgz --generate-notes` with `permissions: contents: write`. **No `npm publish`.** Also move/create the floating major tag (`v0`) so `uses: nadarallen/envguard@v0` works.
 - **Tests:** `test/version.test.ts`: `VERSION constant matches package.json version`.
 - **Edge cases:** pre-release tags (`v0.1.0-rc.1`) create a prerelease (`--prerelease`).
 - **Acceptance:** `git tag v0.1.0-rc.1 && git push --tags` → release with tarball appears; `npm i <tarball URL>` in a scratch project then `npx envguard --version`.
 - **DoD:** release exists with tarball; install-from-URL works; README install section verified.
+> Note: the workflow only runs on a pushed tag, so the release itself is UNVERIFIED. Locally: the check that the tag matches the version, `npm pack` and the version test. `private: true` stays in `package.json`: it blocks a publish to npm by accident.
 
 ---
 

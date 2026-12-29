@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check that the tag matches the version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          case "$TAG" in
+            "v$version") prerelease=false ;;
+            "v$version"-?*) prerelease=true ;;
+            *) echo "::error::Tag $TAG does not match version $version"; exit 1 ;;
+          esac
+          echo "PRERELEASE=$prerelease" >> "$GITHUB_ENV"
+
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run build
+      - run: npm pack
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --generate-notes)
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" envguard-*.tgz "${flags[@]}"
+
+      # Lets workflows write `uses: nadarallen/envguard@v0`.
+      - name: Move the major version tag
+        if: env.PRERELEASE == 'false'
+        run: |
+          major=${TAG%%.*}
+          git tag --force "$major"
+          git push --force origin "refs/tags/$major"
