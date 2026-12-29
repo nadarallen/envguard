@@ -42,4 +42,33 @@ describe("patterns", () => {
 			expect(bestMs).toBeLessThan(50);
 		}
 	});
+
+	it("does not match in the middle of a word", () => {
+		expect(matchKnownPattern("task-abcdefghijklmnopqrstuv")).toBeNull();
+		expect(
+			matchKnownPattern(["my", "AK", "IA", "1234567890ABCDEF"].join("")),
+		).toBeNull();
+	});
+
+	it("matches when an underscore comes before the token", () => {
+		const key = ["prefix_", "sk-", "ant-", "a".repeat(24)].join("");
+		expect(matchKnownPattern(key)?.id).toBe("anthropic-api-key");
+	});
+
+	it.each([
+		"AKIA-",
+		"ghp_-",
+		"github_pat_-",
+		"sk_live_-",
+		"xoxb--",
+		"AIza-",
+		"sk-",
+		"eyJ-",
+		"-----BEGIN ",
+	])("stays fast on 64 KiB of the prefix %s", (prefix) => {
+		const big = prefix.repeat(Math.ceil(65_536 / prefix.length));
+		const start = performance.now();
+		matchKnownPattern(big);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
 });

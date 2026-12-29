@@ -12,52 +12,52 @@ export const PATTERNS: readonly SecretPattern[] = [
 	{
 		id: "aws-access-key",
 		label: "AWS Access Key ID",
-		re: /AKIA[0-9A-Z]{16}(?![0-9A-Z])/,
+		re: /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![0-9A-Z])/,
 	},
 	{
 		id: "github-pat",
 		label: "GitHub Personal Access Token",
-		re: /ghp_[A-Za-z0-9]{36}(?![A-Za-z0-9])/,
+		re: /(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{36}(?![A-Za-z0-9])/,
 	},
 	{
 		id: "github-fine-grained-pat",
 		label: "GitHub Fine-Grained PAT",
-		re: /github_pat_[A-Za-z0-9_]{82}(?![A-Za-z0-9_])/,
+		re: /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{82}(?![A-Za-z0-9_])/,
 	},
 	{
 		id: "github-token",
 		label: "GitHub Token",
-		re: /gh[ousr]_[A-Za-z0-9]{36}(?![A-Za-z0-9])/,
+		re: /(?<![A-Za-z0-9])gh[ousr]_[A-Za-z0-9]{36}(?![A-Za-z0-9])/,
 	},
 	{
 		id: "stripe-secret-key",
 		label: "Stripe Live Secret Key",
-		re: /sk_live_[A-Za-z0-9]{24,}/,
+		re: /(?<![A-Za-z0-9])sk_live_[A-Za-z0-9]{24,}(?![A-Za-z0-9])/,
 	},
 	{
 		id: "stripe-restricted-key",
 		label: "Stripe Live Restricted Key",
-		re: /rk_live_[A-Za-z0-9]{24,}/,
+		re: /(?<![A-Za-z0-9])rk_live_[A-Za-z0-9]{24,}(?![A-Za-z0-9])/,
 	},
 	{
 		id: "slack-token",
 		label: "Slack Token",
-		re: /xox[abprs]-[A-Za-z0-9-]{10,}/,
+		re: /(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/,
 	},
 	{
 		id: "google-api-key",
 		label: "Google API Key",
-		re: /AIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/,
+		re: /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/,
 	},
 	{
 		id: "anthropic-api-key",
 		label: "Anthropic API Key",
-		re: /sk-ant-[A-Za-z0-9_-]{20,}/,
+		re: /(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/,
 	},
 	{
 		id: "openai-api-key",
 		label: "OpenAI API Key",
-		re: /sk-(?:proj-)?[A-Za-z0-9_-]{20,}/,
+		re: /(?<![A-Za-z0-9])sk-(?:proj-)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/,
 	},
 	{
 		id: "private-key",
@@ -67,7 +67,8 @@ export const PATTERNS: readonly SecretPattern[] = [
 	{
 		id: "jwt",
 		label: "JWT",
-		re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./,
+		// The header length is capped, or repeated "eyJ-" takes quadratic time.
+		re: /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,}\./,
 	},
 ];
 

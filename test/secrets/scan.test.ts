@@ -144,4 +144,69 @@ describe("scan", () => {
 		expect(diags[0]?.code).toBe("EG020");
 		expect(diags[0]?.line).toBe(1);
 	});
+
+	it("ignores envguard-allow inside a quoted value in env and generic modes", () => {
+		const secret = fakeSecretForPattern("google-api-key");
+		const envDiags = scanText(`API_KEY="${secret} envguard-allow"\n`, {
+			file: ".env",
+			mode: "env",
+		});
+		expect(envDiags).toHaveLength(1);
+
+		const genDiags = scanText(`API_KEY: "${secret} envguard-allow"\n`, {
+			file: "app.yml",
+			mode: "generic",
+		});
+		expect(genDiags).toHaveLength(1);
+	});
+
+	it("allows envguard-allow in real comments in generic mode", () => {
+		const secret = fakeSecretForPattern("google-api-key");
+		const content = [
+			`A_KEY="${secret}" # envguard-allow`,
+			`B_KEY="${secret}" // envguard-allow`,
+			`C_KEY="${secret}" /* envguard-allow */`,
+			`D_KEY="${secret}" <!-- envguard-allow -->`,
+		].join("\n");
+		expect(scanText(content, { file: "app.txt", mode: "generic" })).toEqual([]);
+	});
+
+	it("strips trailing comments from quoted and unquoted values in generic mode", () => {
+		const entropySecret = [
+			"aB3cD4eF5gH6i",
+			"J7kL8mN9oP0qR",
+			"1sT2uV3wX4yZ5",
+		].join("");
+		const diags = scanText(`API_KEY: "${entropySecret}" # prod\n`, {
+			file: "config.yml",
+			mode: "generic",
+		});
+		expect(diags).toHaveLength(1);
+		expect(diags[0]?.code).toBe("EG021");
+
+		const jsonDiags = scanText(`{ "apiKey": "${entropySecret}", "x": 1 }\n`, {
+			file: "config.json",
+			mode: "generic",
+		});
+		expect(jsonDiags).toHaveLength(1);
+		expect(jsonDiags[0]?.key).toBe("apiKey");
+	});
+
+	it("splits CR, LF, and CRLF line breaks consistently", () => {
+		const secret = fakeSecretForPattern("google-api-key");
+		const diags = scanText(`A=1\rAPI_KEY=${secret}\r\nB=2`, {
+			file: "app.txt",
+			mode: "generic",
+		});
+		expect(diags).toHaveLength(1);
+		expect(diags[0]?.line).toBe(2);
+	});
+
+	it("reports a multiline quoted private key once at its starting line", () => {
+		const pk = ["-----BEGIN ", "RSA PRIVATE KEY-----"].join("");
+		const content = `KEY="line1\n${pk}\nline3"\n`;
+		const diags = scanText(content, { file: ".env", mode: "env" });
+		expect(diags).toHaveLength(1);
+		expect(diags[0]?.line).toBe(1);
+	});
 });

@@ -149,4 +149,16 @@ describe.runIf(hasGit)("git port", () => {
 		expect(diags).toHaveLength(1);
 		expect(diags[0]?.file).toBe("sub/.env.local");
 	});
+
+	it("resolves hooksDir() for default and core.hooksPath repos", async () => {
+		const repo = await makeRepo();
+		const git = createGit(repo.dir);
+
+		const defaultHooks = await git.hooksDir();
+		expect(defaultHooks.endsWith(path.join(".git", "hooks"))).toBe(true);
+
+		await repo.git(["config", "core.hooksPath", ".githooks"]);
+		const customHooks = await git.hooksDir();
+		expect(customHooks.endsWith(".githooks")).toBe(true);
+	});
 });

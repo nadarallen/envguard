@@ -68,69 +68,216 @@ function formatMessage(
 	return `${label} detected in ${file}:${line}`;
 }
 
-function stripQuotesAndTrailing(raw: string): string {
-	let s = raw.trim();
-	if (s.endsWith(",") || s.endsWith(";")) {
-		s = s.slice(0, -1).trimEnd();
-	}
-	if (s.length >= 2) {
-		const first = s[0];
-		const last = s[s.length - 1];
-		if (
-			(first === '"' && last === '"') ||
-			(first === "'" && last === "'") ||
-			(first === "`" && last === "`")
-		) {
-			s = s.slice(1, -1);
-		}
-	}
-	return s;
+function splitLines(text: string): string[] {
+	return text.split(/\r\n|\r|\n/);
 }
 
-function parseGenericAssignment(
+function hasAllowComment(lineText: string): boolean {
+	let quote: string | null = null;
+	let escaped = false;
+	for (let i = 0; i < lineText.length; i++) {
+		const ch = lineText[i] ?? "";
+		if (escaped) {
+			escaped = false;
+			continue;
+		}
+		if (quote !== null) {
+			if (ch === "\\") {
+				escaped = true;
+			} else if (ch === quote) {
+				quote = null;
+			}
+			continue;
+		}
+		if (ch === '"' || ch === "'" || ch === "`") {
+			quote = ch;
+			continue;
+		}
+		if (ch === "#") {
+			if (/^[ \t]*envguard-allow\b/.test(lineText.slice(i + 1))) {
+				return true;
+			}
+		} else if (
+			lineText.startsWith("//", i) &&
+			(i === 0 || lineText[i - 1] !== ":")
+		) {
+			if (/^[ \t]*envguard-allow\b/.test(lineText.slice(i + 2))) {
+				return true;
+			}
+		} else if (lineText.startsWith("<!--", i)) {
+			if (/^[ \t]*envguard-allow\b/.test(lineText.slice(i + 4))) {
+				return true;
+			}
+		} else if (lineText.startsWith("/*", i)) {
+			if (/^[ \t]*envguard-allow\b/.test(lineText.slice(i + 2))) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+function readQuoted(
+	text: string,
+	start: number,
+): { value: string; next: number } | null {
+	const quote = text[start];
+	if (quote !== '"' && quote !== "'" && quote !== "`") {
+		return null;
+	}
+	let out = "";
+	let escaped = false;
+	for (let i = start + 1; i < text.length; i++) {
+		const ch = text[i] ?? "";
+		if (escaped) {
+			out += ch;
+			escaped = false;
+			continue;
+		}
+		if (ch === "\\") {
+			escaped = true;
+			continue;
+		}
+		if (ch === quote) {
+			return { value: out, next: i + 1 };
+		}
+		out += ch;
+	}
+	// Unterminated quote: return rest of line
+	return { value: text.slice(start + 1), next: text.length };
+}
+
+function readUnquotedValue(
+	text: string,
+	start: number,
+	inObject: boolean,
+): { value: string; next: number } {
+	let end = text.length;
+	for (let i = start; i < text.length; i++) {
+		const ch = text[i] ?? "";
+		if (
+			(ch === " " || ch === "\t") &&
+			(text[i + 1] === "#" || text.startsWith("//", i + 1))
+		) {
+			end = i;
+			break;
+		}
+		if (inObject && (ch === "," || ch === "}")) {
+			end = i;
+			break;
+		}
+	}
+	let val = text.slice(start, end).trimEnd();
+	if (!inObject && (val.endsWith(",") || val.endsWith(";"))) {
+		val = val.slice(0, -1).trimEnd();
+	}
+	return { value: val, next: end };
+}
+
+function parseGenericAssignments(
 	lineText: string,
-): { key: string; value: string } | null {
+): Array<{ key: string; value: string }> {
 	let trimmed = lineText.trim();
 	if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith("//")) {
-		return null;
+		return [];
 	}
 	if (trimmed.startsWith("export ")) {
 		trimmed = trimmed.slice(7).trimStart();
 	}
 
-	// Match KEY=value or key: value or "key": "value"
-	const eqIdx = trimmed.indexOf("=");
-	const colonIdx = trimmed.indexOf(":");
+	const inObject = trimmed.startsWith("{");
+	const results: Array<{ key: string; value: string }> = [];
+	let i = inObject ? 1 : 0;
 
-	let sepIdx = -1;
-	if (eqIdx > 0 && (colonIdx === -1 || eqIdx < colonIdx)) {
-		sepIdx = eqIdx;
-	} else if (colonIdx > 0) {
-		// Require whitespace or quote after ':' for yaml/json style
-		const afterColon = trimmed[colonIdx + 1];
-		if (
-			afterColon === " " ||
-			afterColon === "\t" ||
-			afterColon === '"' ||
-			afterColon === "'"
+	while (i < trimmed.length) {
+		while (
+			i < trimmed.length &&
+			(trimmed[i] === " " || trimmed[i] === "\t" || trimmed[i] === ",")
 		) {
-			sepIdx = colonIdx;
+			i++;
+		}
+		if (i >= trimmed.length || trimmed[i] === "}" || trimmed[i] === "#") {
+			break;
+		}
+		if (trimmed.startsWith("//", i)) {
+			break;
+		}
+
+		let key = "";
+		const quotedKey = readQuoted(trimmed, i);
+		if (quotedKey !== null) {
+			key = quotedKey.value;
+			i = quotedKey.next;
+			while (
+				i < trimmed.length &&
+				(trimmed[i] === " " || trimmed[i] === "\t")
+			) {
+				i++;
+			}
+		} else {
+			const eqIdx = trimmed.indexOf("=", i);
+			const colonIdx = trimmed.indexOf(":", i);
+			let sepIdx = -1;
+			if (eqIdx > i && (colonIdx === -1 || eqIdx < colonIdx)) {
+				sepIdx = eqIdx;
+			} else if (colonIdx > i) {
+				const afterColon = trimmed[colonIdx + 1];
+				if (
+					afterColon === " " ||
+					afterColon === "\t" ||
+					afterColon === '"' ||
+					afterColon === "'"
+				) {
+					sepIdx = colonIdx;
+				}
+			}
+			if (sepIdx <= i) {
+				break;
+			}
+			key = trimmed.slice(i, sepIdx).trim();
+			i = sepIdx;
+		}
+
+		const sep = trimmed[i];
+		if (sep !== "=" && sep !== ":") {
+			break;
+		}
+		if (sep === ":") {
+			const afterColon = trimmed[i + 1];
+			if (
+				afterColon !== " " &&
+				afterColon !== "\t" &&
+				afterColon !== '"' &&
+				afterColon !== "'"
+			) {
+				break;
+			}
+		}
+		i++; // skip '=' or ':'
+		while (i < trimmed.length && (trimmed[i] === " " || trimmed[i] === "\t")) {
+			i++;
+		}
+
+		const quotedVal = readQuoted(trimmed, i);
+		let value = "";
+		if (quotedVal !== null) {
+			value = quotedVal.value;
+			i = quotedVal.next;
+		} else {
+			const unquoted = readUnquotedValue(trimmed, i, inObject);
+			value = unquoted.value;
+			i = unquoted.next;
+		}
+
+		if (key !== "" && !/\s/.test(key)) {
+			results.push({ key, value });
+		}
+		if (!inObject) {
+			break;
 		}
 	}
 
-	if (sepIdx <= 0) {
-		return null;
-	}
-
-	const rawKey = trimmed.slice(0, sepIdx).trim();
-	const key = stripQuotesAndTrailing(rawKey);
-	if (key === "" || /\s/.test(key)) {
-		return null;
-	}
-
-	const rawValue = trimmed.slice(sepIdx + 1);
-	const value = stripQuotesAndTrailing(rawValue);
-	return { key, value };
+	return results;
 }
 
 function isSecretishKey(key: string, secretKeys?: Set<string>): boolean {
@@ -184,20 +331,21 @@ function scanUnparsedLines(
 ): Diagnostic[] {
 	const entryLines = new Set<number>();
 	for (const entry of parsed.entries) {
-		entryLines.add(entry.line);
+		const lineCount =
+			entry.quoted !== "none" ? splitLines(entry.value).length : 1;
+		for (let offset = 0; offset < lineCount; offset++) {
+			entryLines.add(entry.line + offset);
+		}
 	}
 
 	const diagnostics: Diagnostic[] = [];
-	const lines = text.split(/\r?\n/);
+	const lines = splitLines(text);
 	for (let i = 0; i < lines.length; i++) {
 		const lineNum = i + 1;
 		if (entryLines.has(lineNum)) {
 			continue;
 		}
 		const lineText = lines[i] ?? "";
-		if (lineText.includes("envguard-allow")) {
-			continue;
-		}
 		const pattern = matchKnownPattern(lineText);
 		if (pattern !== null) {
 			const code = ruleForFinding(mode, "pattern");
@@ -216,12 +364,12 @@ function scanUnparsedLines(
 
 function scanGenericText(text: string, opts: ScanOptions): Diagnostic[] {
 	const diagnostics: Diagnostic[] = [];
-	const lines = text.split(/\r?\n/);
+	const lines = splitLines(text);
 
 	for (let i = 0; i < lines.length; i++) {
 		const lineNum = i + 1;
 		const lineText = lines[i] ?? "";
-		if (lineText.includes("envguard-allow")) {
+		if (hasAllowComment(lineText)) {
 			continue;
 		}
 
@@ -238,33 +386,32 @@ function scanGenericText(text: string, opts: ScanOptions): Diagnostic[] {
 			continue;
 		}
 
-		const assignment = parseGenericAssignment(lineText);
-		if (assignment === null) {
-			continue;
-		}
-		if (!isSecretishKey(assignment.key, opts.secretKeys)) {
-			continue;
-		}
+		const assignments = parseGenericAssignments(lineText);
+		for (const assignment of assignments) {
+			if (!isSecretishKey(assignment.key, opts.secretKeys)) {
+				continue;
+			}
 
-		const finding = checkValue(assignment.value);
-		if (finding === null) {
-			continue;
-		}
+			const finding = checkValue(assignment.value);
+			if (finding === null) {
+				continue;
+			}
 
-		const code = ruleForFinding("generic", finding.kind);
-		const message = formatMessage(
-			finding.label,
-			opts.file,
-			lineNum,
-			assignment.key,
-		);
-		diagnostics.push(
-			diag(code, message, {
-				key: assignment.key,
-				file: opts.file,
-				line: lineNum,
-			}),
-		);
+			const code = ruleForFinding("generic", finding.kind);
+			const message = formatMessage(
+				finding.label,
+				opts.file,
+				lineNum,
+				assignment.key,
+			);
+			diagnostics.push(
+				diag(code, message, {
+					key: assignment.key,
+					file: opts.file,
+					line: lineNum,
+				}),
+			);
+		}
 	}
 
 	return diagnostics;
