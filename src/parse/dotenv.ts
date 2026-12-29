@@ -19,6 +19,8 @@ export interface ParsedFile {
 }
 
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+/** A full line inside a pasted private key or certificate. */
+const KEY_BLOCK_LINE_RE = /^[A-Za-z0-9+/]{40,}$/;
 
 const MAX_LINE_BYTES = 65_536;
 
@@ -105,6 +107,7 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 	const len = text.length;
 	let i = len > 0 && text.charCodeAt(0) === 0xfeff ? 1 : 0;
 	let line = 1;
+	let keyBlockLine = -1;
 	let lineStart = i;
 	// Tracks the earliest index from which no unescaped '"' exists,
 	// preventing O(N^2) rescans on files with many unterminated quotes.
@@ -179,6 +182,7 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 		}
 
 		if (i >= len || text.charCodeAt(i) !== 0x3d) {
+			if (KEY_BLOCK_LINE_RE.test(key)) keyBlockLine = line;
 			diagnostics.push(
 				diag("EG006", "Expected '=' after key", {
 					file,
@@ -193,9 +197,13 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 			continue;
 		}
 
-		if (!KEY_RE.test(key) || nameLooksSecret(key)) {
+		// The last line of a pasted key block ends in "=" and is often too short to look random.
+		const endsKeyBlock =
+			keyBlockLine === line - 1 &&
+			/^={1,2}[ \t]*(?:[\r\n]|$)/.test(text.slice(i, i + 64));
+		if (!KEY_RE.test(key) || nameLooksSecret(key) || endsKeyBlock) {
 			// A pasted URL or key block without a name lands here: do not repeat it.
-			const hide = key.includes("://") || looksSecret(key);
+			const hide = endsKeyBlock || key.includes("://") || looksSecret(key);
 			const preview = key.length > 32 ? `${key.slice(0, 32)}...` : key;
 			diagnostics.push(
 				diag(

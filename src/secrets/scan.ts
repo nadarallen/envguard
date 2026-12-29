@@ -191,9 +191,14 @@ function typedAssignment(text: string, colon: number): number {
 	return type === null ? -1 : colon + type[0].length - 1;
 }
 
-function parseGenericAssignments(
-	lineText: string,
-): Array<{ key: string; value: string }> {
+interface Assignment {
+	key: string;
+	value: string;
+	/** The value is the text of a whole `{…}`, whose parts are listed on their own as well. */
+	whole?: boolean;
+}
+
+function parseGenericAssignments(lineText: string): Assignment[] {
 	let trimmed = lineText.trim();
 	if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith("//")) {
 		return [];
@@ -203,7 +208,7 @@ function parseGenericAssignments(
 	}
 
 	const inObject = trimmed.startsWith("{");
-	const results: Array<{ key: string; value: string }> = [];
+	const results: Assignment[] = [];
 	let i = inObject ? 1 : 0;
 
 	while (i < trimmed.length) {
@@ -282,7 +287,15 @@ function parseGenericAssignments(
 
 		// `const options = { token: "..." }`: the names inside count.
 		if (!inObject && trimmed[i] === "{") {
-			return parseGenericAssignments(trimmed.slice(i));
+			// The whole text comes last, for `apiKey={"..."}` and `token: {{ "..." }}`.
+			return [
+				...parseGenericAssignments(trimmed.slice(i)),
+				{
+					key: /\s/.test(key) ? "" : key,
+					value: trimmed.slice(i),
+					whole: true,
+				},
+			];
 		}
 
 		const quotedVal = readQuoted(trimmed, i);
@@ -414,8 +427,12 @@ function scanGenericText(text: string, opts: ScanOptions): Diagnostic[] {
 		}
 
 		const assignments = parseGenericAssignments(lineText);
+		let found = false;
 		for (const assignment of assignments) {
-			if (!isSecretishKey(assignment.key, opts.secretKeys)) {
+			if (
+				(found && assignment.whole) ||
+				!isSecretishKey(assignment.key, opts.secretKeys)
+			) {
 				continue;
 			}
 
@@ -423,6 +440,7 @@ function scanGenericText(text: string, opts: ScanOptions): Diagnostic[] {
 			if (finding === null) {
 				continue;
 			}
+			found = true;
 
 			const code = ruleForFinding("generic", finding.kind);
 			const message = formatMessage(

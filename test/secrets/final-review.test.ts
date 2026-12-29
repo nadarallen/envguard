@@ -25,6 +25,10 @@ describe("assignments in ordinary code", () => {
 		`- API_KEY=${token}`,
 		`const options = { token: "${token}" };`,
 		`config["token"] = "${token}";`,
+		`apiKey={"${token}"}`,
+		`token: {{ "${token}" }}`,
+		`API_KEY={${token}}`,
+		`token: { value: "${token}" }`,
 	])("reports the token in line %#", (line) => {
 		const found = scanText(`${line}\n`, { file: "a.ts", mode: "generic" });
 		expect(found.map((d) => d.code)).toEqual(["EG020"]);
@@ -122,6 +126,24 @@ describe("pasted text without a name", () => {
 		const { entries, diagnostics } = parseDotenv(`${line}=\n`);
 		expect(entries).toEqual([]);
 		expect(JSON.stringify(diagnostics)).not.toContain(line);
+	});
+
+	it.each(["=", "=="])(
+		"hides the short last line of a key block (%s)",
+		(end) => {
+			const line = fakeToken("base64", 64);
+			const last = "kX7pQ2vLm9TzRw4bNc8s";
+			const { entries, diagnostics } = parseDotenv(
+				`${line}\n${line}\n${last}${end}\nPORT=1\n`,
+			);
+			expect(entries.map((entry) => entry.key)).toEqual(["PORT"]);
+			expect(JSON.stringify(diagnostics)).not.toContain(last);
+		},
+	);
+
+	it("keeps an empty variable with a mixed name", () => {
+		const { entries } = parseDotenv("nextAuthSecretV2=\n");
+		expect(entries[0]?.key).toBe("nextAuthSecretV2");
 	});
 
 	it("keeps ordinary long names", () => {

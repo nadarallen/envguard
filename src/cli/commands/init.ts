@@ -112,6 +112,18 @@ export async function runInit(opts: InitOptions, io: Io): Promise<number> {
 	}
 
 	io.stderr(`wrote ${sanitizeText(outRel)}\n`);
+	if (opts.out === undefined) {
+		// With --force another schema may be there, and the first name wins.
+		for (const name of SCHEMA_FILENAMES) {
+			if (name === outRel) break;
+			if ((await io.fileKind(path.resolve(io.cwd, name))) !== "missing") {
+				io.stderr(
+					`warning: ${name} is still there and is used instead of ${sanitizeText(outRel)}. Delete it to use the new file.\n`,
+				);
+				break;
+			}
+		}
+	}
 	io.stderr(`next: run \`envguard check\` to validate your .env\n`);
 	return 0;
 }

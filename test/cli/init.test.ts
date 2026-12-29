@@ -156,6 +156,18 @@ describe("cli init", () => {
 		expect(io.files.has("/workspace/env.schema.ts")).toBe(false);
 		expect(await main(["init", "--out", "draft.ts"], io)).toBe(0);
 		expect(await main(["init", "--force"], io)).toBe(0);
+		expect(io.err.join("")).not.toContain("warning:");
+	});
+
+	it("says when the forced draft will not be used", async () => {
+		const io = createMemoryIo({
+			files: {
+				"/workspace/.env.example": "PORT=3000\n",
+				"/workspace/env.schema.ts": "// old\n",
+			},
+		});
+		expect(await main(["init", "--force", "--format", "json"], io)).toBe(0);
+		expect(io.err.join("")).toContain("env.schema.ts is still there");
 	});
 
 	it("does not write through a dangling link", async () => {
