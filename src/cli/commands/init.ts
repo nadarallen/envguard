@@ -1,12 +1,12 @@
 import * as path from "node:path";
 import {
 	inferSchema,
+	isAcceptedSchemaKey,
 	renderSchemaJson,
 	renderSchemaTs,
 } from "../../init/infer.ts";
 import { parseDotenv } from "../../parse/dotenv.ts";
 import { sanitizeText } from "../../report/sanitize.ts";
-import { IDENTIFIER_RE } from "../../schema/model.ts";
 import type { Io } from "../io.ts";
 import { toRelativePosix } from "./shared.ts";
 
@@ -31,14 +31,18 @@ export async function runInit(opts: InitOptions, io: Io): Promise<number> {
 
 	const parsed = parseDotenv(raw, exampleRel);
 	for (const entry of parsed.entries) {
-		if (!IDENTIFIER_RE.test(entry.key)) {
+		if (!isAcceptedSchemaKey(entry.key)) {
 			io.stderr(
 				`notice: skipping non-identifier key ${sanitizeText(entry.key)} at ${sanitizeText(exampleRel)}:${entry.line}\n`,
 			);
 		}
 	}
 
-	const schema = inferSchema(parsed, raw);
+	const schema = inferSchema(parsed, raw, (line) => {
+		io.stderr(
+			`notice: comment at ${sanitizeText(exampleRel)}:${line} not used as a description\n`,
+		);
+	});
 	const defaultOut =
 		opts.format === "json" ? "env.schema.json" : "env.schema.ts";
 	const outPath = path.resolve(io.cwd, opts.out ?? defaultOut);

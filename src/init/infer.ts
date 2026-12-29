@@ -1,10 +1,8 @@
 import type { ParsedFile } from "../parse/dotenv.ts";
-import {
-	IDENTIFIER_RE,
-	type Schema,
-	type VarSpec,
-	type VarType,
-} from "../schema/model.ts";
+import { sanitizeText } from "../report/sanitize.ts";
+import type { Schema, VarSpec, VarType } from "../schema/model.ts";
+import { validateVarSpec } from "../schema/validate.ts";
+import { scanText } from "../secrets/scan.ts";
 
 const SECRET_NAME_RE =
 	/(SECRET|TOKEN|KEY|PASSWORD|PASSWD|PRIVATE|CREDENTIAL|API)/i;
@@ -41,18 +39,65 @@ function inferType(key: string, rawValue: string): VarType {
 	return "string";
 }
 
-function extractDescriptions(rawText: string): Map<number, string> {
+const ASSIGNMENT_COMMENT_RE = /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/;
+const MAX_DESCRIPTION_LENGTH = 200;
+
+/**
+ * Returns true if the schema loader accepts `key` as a variable name.
+ */
+export function isAcceptedSchemaKey(key: string): boolean {
+	try {
+		validateVarSpec(key, { type: "string", required: true, secret: false });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function collectEntryLines(parsed: ParsedFile): Set<number> {
+	const entryLines = new Set<number>();
+	for (const entry of parsed.entries) {
+		const newlineCount = entry.value.split(/\r\n|\r|\n/).length - 1;
+		for (let l = entry.line; l <= entry.line + newlineCount; l++) {
+			entryLines.add(l);
+		}
+	}
+	return entryLines;
+}
+
+function extractDescriptions(
+	rawText: string,
+	entryLines: Set<number>,
+	onDroppedComment?: (line: number) => void,
+): Map<number, string> {
 	const descriptions = new Map<number, string>();
 	const lines = rawText.split(/\r?\n/);
 
 	for (let i = 1; i < lines.length; i++) {
-		const prev = lines[i - 1]?.trim() ?? "";
-		if (prev.startsWith("#")) {
-			const cleaned = prev.replace(/^#+\s*/, "").trim();
-			if (cleaned.length > 0) {
-				descriptions.set(i + 1, cleaned);
-			}
+		if (entryLines.has(i)) {
+			continue;
 		}
+		const prev = lines[i - 1]?.trim() ?? "";
+		if (!prev.startsWith("#")) {
+			continue;
+		}
+		const cleaned = prev.replace(/^#+\s*/, "").trim();
+		if (cleaned.length === 0) {
+			continue;
+		}
+		if (
+			ASSIGNMENT_COMMENT_RE.test(cleaned) ||
+			scanText(cleaned, { file: "comment", mode: "env" }).length > 0
+		) {
+			onDroppedComment?.(i);
+			continue;
+		}
+		const sanitized = sanitizeText(cleaned);
+		const truncated =
+			sanitized.length > MAX_DESCRIPTION_LENGTH
+				? sanitized.slice(0, MAX_DESCRIPTION_LENGTH)
+				: sanitized;
+		descriptions.set(i + 1, truncated);
 	}
 
 	return descriptions;
@@ -61,15 +106,23 @@ function extractDescriptions(rawText: string): Map<number, string> {
 /**
  * Infers a starter Schema from a parsed .env.example file.
  */
-export function inferSchema(parsed: ParsedFile, rawText?: string): Schema {
+export function inferSchema(
+	parsed: ParsedFile,
+	rawText?: string,
+	onDroppedComment?: (line: number) => void,
+): Schema {
 	const vars: Record<string, VarSpec> = Object.create(null);
 	const descriptions =
 		rawText !== undefined
-			? extractDescriptions(rawText)
+			? extractDescriptions(
+					rawText,
+					collectEntryLines(parsed),
+					onDroppedComment,
+				)
 			: new Map<number, string>();
 
 	for (const entry of parsed.entries) {
-		if (!IDENTIFIER_RE.test(entry.key)) {
+		if (!isAcceptedSchemaKey(entry.key)) {
 			continue;
 		}
 
