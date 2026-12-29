@@ -108,7 +108,8 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M2 — Schema (8 h) — FR-03, FR-04, FR-05
 
-### [ ] T2.1 Model and builders
+### [x] T2.1 Model and builders
+> Note: `required` is `true` when `.default()` is set (per the T2.1 test table and edge case), rather than `false` as noted in the `ARCHITECTURE.md` §3 `VarSpec` comment.
 - **Files:** `src/schema/model.ts`, `src/schema/builders.ts`, `test/schema/builders.test.ts`, `test/schema/builders.types.test.ts`.
 - **Signatures:** as in ARCHITECTURE §4.1 (`defineSchema`, `e`, `Builder<Out, Req>`, `TypedSchema<T>`, `InferEnv<S>`). Builders are immutable classes/objects with a `toSpec(): VarSpec`.
 - **Behaviour:** `defineSchema` validates keys (shell identifiers), validates defaults through the same coercion rules as T3.1 (implement a minimal `assertDefault` now; switch to `coerce` in T3.1), and returns `{ vars, options: { strict } }` with a phantom type.

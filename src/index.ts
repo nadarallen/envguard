@@ -6,3 +6,16 @@ export {
 	parseDotenv,
 	type QuoteKind,
 } from "./parse/dotenv.ts";
+export {
+	Builder,
+	defineSchema,
+	e,
+	type InferEnv,
+	type TypedSchema,
+} from "./schema/builders.ts";
+export {
+	type Schema,
+	SchemaError,
+	type VarSpec,
+	type VarType,
+} from "./schema/model.ts";
