@@ -288,7 +288,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/report`
 - **DoD:** standard DoD.
 
-### [ ] T5.2 CLI framework and `check`
+### [x] T5.2 CLI framework and `check`
 - **Files:** `src/cli/main.ts`, `src/cli/args.ts`, `src/cli/io.ts`, `src/cli/commands/check.ts`, `src/cli.ts`, `test/cli/check.test.ts`, `test/helpers/memory-io.ts` (extend).
 - **Signatures:** `main(argv: string[], io: Io): Promise<number>`; `runCheck(opts: CheckOptions, io: Io): Promise<number>`.
 - **Behaviour:** per ARCHITECTURE §4.2. Pipeline: load schema → parse env (or process) → `validate` → `checkDrift` (unless `--no-drift`) → example secret scan + tracked env files (unless `--no-secrets`) → sort → report → exit code. Colour: `io.isTTY && !env.NO_COLOR && format==="text"`.
