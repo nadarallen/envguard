@@ -228,7 +228,10 @@ describe("parseDotenv", () => {
 	});
 
 	it("handles 1 MB of quotes or hashes in linear time", () => {
-		const big = `A="${"x".repeat(1_000_000)}"\n# ${"#".repeat(1_000_000)}\nB=1\n`;
+		const multilineValue = Array.from({ length: 1000 }, () =>
+			"x".repeat(1000),
+		).join("\n");
+		const big = `A="${multilineValue}"\n# ${"#".repeat(1_000_000)}\nB=1\n`;
 		const start = performance.now();
 		const res = parseDotenv(big);
 		const elapsed = performance.now() - start;

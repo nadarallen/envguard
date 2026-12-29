@@ -1,4 +1,4 @@
-import type { Diagnostic } from "../report/diagnostic.ts";
+import { type Diagnostic, diag } from "../report/diagnostic.ts";
 
 export type QuoteKind = "none" | "single" | "double" | "backtick";
 
@@ -18,6 +18,27 @@ export interface ParsedFile {
 }
 
 const KEY_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
+
+const MAX_LINE_BYTES = 65_536;
+
+function utf8ByteLength(text: string, start: number, end: number): number {
+	let bytes = 0;
+	for (let i = start; i < end; i++) {
+		const code = text.charCodeAt(i);
+		if (code < 0x80) {
+			bytes += 1;
+		} else if (code < 0x800) {
+			bytes += 2;
+		} else if (code >= 0xd800 && code <= 0xdbff) {
+			// Surrogate pair: 4 UTF-8 bytes, skip low surrogate
+			bytes += 4;
+			i++;
+		} else {
+			bytes += 3;
+		}
+	}
+	return bytes;
+}
 
 function isHorizSpace(ch: number): boolean {
 	return ch === 0x20 || ch === 0x09; // ' ' or '\t'
@@ -47,31 +68,63 @@ function consumeLineBreak(text: string, i: number): number {
 function readTrailingCommentAllow(
 	text: string,
 	i: number,
-): { allow: boolean; next: number } {
+): { allow: boolean; next: number; invalidCol?: number } {
 	const len = text.length;
 	while (i < len && isHorizSpace(text.charCodeAt(i))) {
 		i++;
 	}
-	if (i < len && text.charCodeAt(i) === 0x23) {
+	if (i >= len || text.charCodeAt(i) === 0x0a || text.charCodeAt(i) === 0x0d) {
+		return { allow: false, next: i };
+	}
+	if (text.charCodeAt(i) === 0x23) {
 		// '#'
 		const commentStart = i + 1;
 		const end = skipToLineEnd(text, commentStart);
 		const comment = text.slice(commentStart, end);
 		return { allow: comment.includes("envguard-allow"), next: end };
 	}
-	return { allow: false, next: skipToLineEnd(text, i) };
+	return { allow: false, next: skipToLineEnd(text, i), invalidCol: i };
+}
+
+export function lastValue(parsed: ParsedFile, key: string): string | undefined {
+	for (let i = parsed.entries.length - 1; i >= 0; i--) {
+		const entry = parsed.entries[i];
+		if (entry !== undefined && entry.key === key) {
+			return entry.value;
+		}
+	}
+	return undefined;
 }
 
 export function parseDotenv(text: string, file = ".env"): ParsedFile {
 	const entries: Entry[] = [];
 	const diagnostics: Diagnostic[] = [];
+	const firstSeen = new Map<string, number>();
 
 	const len = text.length;
 	let i = len > 0 && text.charCodeAt(0) === 0xfeff ? 1 : 0;
 	let line = 1;
 	let lineStart = i;
+	// Tracks the earliest index from which no unescaped '"' exists,
+	// preventing O(N^2) rescans on files with many unterminated quotes.
+	let noMoreDoubleQuotesFrom = len;
 
 	while (i < len) {
+		const physEnd = skipToLineEnd(text, i);
+		if (utf8ByteLength(text, lineStart, physEnd) > MAX_LINE_BYTES) {
+			diagnostics.push(
+				diag("EG006", "Line exceeds 64 KiB limit", {
+					file,
+					line,
+					column: 1,
+				}),
+			);
+			i = consumeLineBreak(text, physEnd);
+			line++;
+			lineStart = i;
+			continue;
+		}
+
 		// Skip leading horizontal whitespace on the line
 		while (i < len && isHorizSpace(text.charCodeAt(i))) {
 			i++;
@@ -124,8 +177,30 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 			i++;
 		}
 
-		if (i >= len || text.charCodeAt(i) !== 0x3d || !KEY_RE.test(key)) {
-			// Invalid line or key (EG006 will be reported in T1.2)
+		if (i >= len || text.charCodeAt(i) !== 0x3d) {
+			diagnostics.push(
+				diag("EG006", "Expected '=' after key", {
+					file,
+					line: keyLine,
+					column: keyColumn,
+				}),
+			);
+			i = skipToLineEnd(text, i);
+			i = consumeLineBreak(text, i);
+			line++;
+			lineStart = i;
+			continue;
+		}
+
+		if (!KEY_RE.test(key)) {
+			const preview = key.length > 32 ? `${key.slice(0, 32)}...` : key;
+			diagnostics.push(
+				diag("EG006", `Invalid key "${preview}"`, {
+					file,
+					line: keyLine,
+					column: keyColumn,
+				}),
+			);
 			i = skipToLineEnd(text, i);
 			i = consumeLineBreak(text, i);
 			line++;
@@ -142,79 +217,113 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 		let value = "";
 		let quoted: QuoteKind = "none";
 		let allow = false;
+		let parseFailed = false;
 
 		if (i < len) {
 			const vch = text.charCodeAt(i);
 			if (vch === 0x22) {
 				// Double-quoted value (may span lines, processes escapes)
 				quoted = "double";
+				const quoteOpenIndex = i;
+				const quoteColumn = quoteOpenIndex - lineStart + 1;
 				i++;
 				const parts: string[] = [];
 				let segStart = i;
 				let closed = false;
 
-				while (i < len) {
-					const c = text.charCodeAt(i);
-					if (c === 0x22) {
-						parts.push(text.slice(segStart, i));
-						i++;
-						closed = true;
-						break;
-					}
-					if (c === 0x5c && i + 1 < len) {
-						// Escape sequence
-						const next = text.charCodeAt(i + 1);
-						let escaped: string | undefined;
-						if (next === 0x6e)
-							escaped = "\n"; // \n
-						else if (next === 0x72)
-							escaped = "\r"; // \r
-						else if (next === 0x74)
-							escaped = "\t"; // \t
-						else if (next === 0x5c)
-							escaped = "\\"; // \\
-						else if (next === 0x22) escaped = '"'; // \"
+				if (quoteOpenIndex + 1 < noMoreDoubleQuotesFrom) {
+					while (i < len) {
+						const c = text.charCodeAt(i);
+						if (c === 0x22) {
+							parts.push(text.slice(segStart, i));
+							i++;
+							closed = true;
+							break;
+						}
+						if (c === 0x5c && i + 1 < len) {
+							// Escape sequence
+							const next = text.charCodeAt(i + 1);
+							let escaped: string | undefined;
+							if (next === 0x6e)
+								escaped = "\n"; // \n
+							else if (next === 0x72)
+								escaped = "\r"; // \r
+							else if (next === 0x74)
+								escaped = "\t"; // \t
+							else if (next === 0x5c)
+								escaped = "\\"; // \\
+							else if (next === 0x22) escaped = '"'; // \"
 
-						if (escaped !== undefined) {
-							parts.push(text.slice(segStart, i), escaped);
+							if (escaped !== undefined) {
+								parts.push(text.slice(segStart, i), escaped);
+								i += 2;
+								segStart = i;
+								continue;
+							}
+							// Unknown escape keeps its backslash
 							i += 2;
+							continue;
+						}
+						if (c === 0x0d && text.charCodeAt(i + 1) === 0x0a) {
+							// CRLF inside double quotes becomes single \n
+							parts.push(text.slice(segStart, i), "\n");
+							i += 2;
+							line++;
+							lineStart = i;
 							segStart = i;
 							continue;
 						}
-						// Unknown escape keeps its backslash
-						i += 2;
-						continue;
+						if (c === 0x0a) {
+							line++;
+							lineStart = i + 1;
+						}
+						i++;
 					}
-					if (c === 0x0d && text.charCodeAt(i + 1) === 0x0a) {
-						// CRLF inside double quotes becomes single \n
-						parts.push(text.slice(segStart, i), "\n");
-						i += 2;
-						line++;
-						lineStart = i;
-						segStart = i;
-						continue;
-					}
-					if (c === 0x0a) {
-						line++;
-						lineStart = i + 1;
-					}
-					i++;
 				}
 
 				if (!closed) {
-					parts.push(text.slice(segStart, i));
+					if (quoteOpenIndex + 1 < noMoreDoubleQuotesFrom) {
+						noMoreDoubleQuotesFrom = quoteOpenIndex + 1;
+					}
+					diagnostics.push(
+						diag("EG006", `Unterminated double quote for key "${key}"`, {
+							file,
+							key,
+							line: keyLine,
+							column: quoteColumn,
+						}),
+					);
+					i = skipToLineEnd(text, quoteOpenIndex);
+					i = consumeLineBreak(text, i);
+					line = keyLine + 1;
+					lineStart = i;
+					continue;
 				}
-				value = parts.join("");
 
-				if (closed) {
-					const trailing = readTrailingCommentAllow(text, i);
-					allow = trailing.allow;
-					i = trailing.next;
+				value = parts.join("");
+				const trailing = readTrailingCommentAllow(text, i);
+				if (trailing.invalidCol !== undefined) {
+					diagnostics.push(
+						diag(
+							"EG006",
+							`Unexpected text after closing quote for key "${key}"`,
+							{
+								file,
+								key,
+								line,
+								column: trailing.invalidCol - lineStart + 1,
+							},
+						),
+					);
+					parseFailed = true;
 				}
+				allow = trailing.allow;
+				i = trailing.next;
 			} else if (vch === 0x27 || vch === 0x60) {
 				// Single-quoted or backtick-quoted value (literal)
 				quoted = vch === 0x27 ? "single" : "backtick";
 				const quoteChar = vch;
+				const quoteColumn = i - lineStart + 1;
 				i++;
 				const valStart = i;
 				let closed = false;
@@ -229,13 +338,42 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 					}
 					i++;
 				}
-				value = text.slice(valStart, i);
-				if (closed) {
-					i++;
-					const trailing = readTrailingCommentAllow(text, i);
-					allow = trailing.allow;
-					i = trailing.next;
+				if (!closed) {
+					const label = quoted === "single" ? "single quote" : "backtick";
+					diagnostics.push(
+						diag("EG006", `Unterminated ${label} for key "${key}"`, {
+							file,
+							key,
+							line: keyLine,
+							column: quoteColumn,
+						}),
+					);
+					i = skipToLineEnd(text, i);
+					i = consumeLineBreak(text, i);
+					line = keyLine + 1;
+					lineStart = i;
+					continue;
 				}
+				value = text.slice(valStart, i);
+				i++;
+				const trailing = readTrailingCommentAllow(text, i);
+				if (trailing.invalidCol !== undefined) {
+					diagnostics.push(
+						diag(
+							"EG006",
+							`Unexpected text after closing quote for key "${key}"`,
+							{
+								file,
+								key,
+								line,
+								column: trailing.invalidCol - lineStart + 1,
+							},
+						),
+					);
+					parseFailed = true;
+				}
+				allow = trailing.allow;
+				i = trailing.next;
 			} else if (vch === 0x23) {
 				// Empty unquoted value followed immediately by '#'
 				const trailing = readTrailingCommentAllow(text, i);
@@ -272,14 +410,34 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 			}
 		}
 
-		entries.push({
-			key,
-			value,
-			line: keyLine,
-			column: keyColumn,
-			quoted,
-			allow,
-		});
+		if (!parseFailed) {
+			const prevLine = firstSeen.get(key);
+			if (prevLine !== undefined) {
+				diagnostics.push(
+					diag(
+						"EG005",
+						`Duplicate key "${key}" (first defined on line ${prevLine})`,
+						{
+							file,
+							key,
+							line: keyLine,
+							column: keyColumn,
+						},
+					),
+				);
+			} else {
+				firstSeen.set(key, keyLine);
+			}
+
+			entries.push({
+				key,
+				value,
+				line: keyLine,
+				column: keyColumn,
+				quoted,
+				allow,
+			});
+		}
 
 		if (
 			i < len &&

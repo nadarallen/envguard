@@ -90,7 +90,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/parse`
 - **DoD:** standard DoD.
 
-### [ ] T1.2 Parse errors and duplicates
+### [x] T1.2 Parse errors and duplicates
 - **Files:** `src/parse/dotenv.ts`, `test/parse/dotenv-errors.test.ts`.
 - **Behaviour:** EG006 for: line without `=`; invalid key; unterminated quote (reported at opening line, parsing resumes on the next line after the opening one); line > 64 KiB. EG005 (warning) for each repeated key, pointing to the later occurrence; message names the first line. `entries` keeps every occurrence in order; consumers use the exported `lastValue(parsed, key)` helper, which returns the last one (dotenv-compatible).
 - **Tests:**
