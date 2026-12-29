@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import type { Diagnostic } from "../../report/diagnostic.ts";
 import { compileJsonSchema } from "../../schema/json.ts";
-import { loadSchema } from "../../schema/load.ts";
+import { loadSchema, SCHEMA_FILENAMES } from "../../schema/load.ts";
 import { type Schema, SchemaError } from "../../schema/model.ts";
 import type { Io } from "../io.ts";
 
@@ -31,46 +31,36 @@ export function withAnnotationPaths(
 	);
 }
 
+async function loadSchemaFile(filePath: string, io: Io): Promise<Schema> {
+	if (filePath.endsWith(".json")) {
+		const content = await io.readFile(filePath);
+		if (content !== null) {
+			let parsed: unknown;
+			try {
+				parsed = JSON.parse(content);
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				throw new SchemaError(`Invalid JSON in ${filePath}: ${msg}`, filePath);
+			}
+			return compileJsonSchema(parsed, toRelativePosix(io.cwd, filePath));
+		}
+	}
+	return loadSchema(filePath);
+}
+
+/** Loads the given schema, or the first of `SCHEMA_FILENAMES` in the working directory. */
 export async function resolveAndLoadSchema(
 	schemaOpt: string | undefined,
 	io: Io,
 ): Promise<Schema> {
 	if (schemaOpt !== undefined) {
-		const resolved = path.resolve(io.cwd, schemaOpt);
-		if (resolved.endsWith(".json")) {
-			const content = await io.readFile(resolved);
-			if (content !== null) {
-				let parsed: unknown;
-				try {
-					parsed = JSON.parse(content);
-				} catch (err) {
-					const msg = err instanceof Error ? err.message : String(err);
-					throw new SchemaError(
-						`Invalid JSON in ${resolved}: ${msg}`,
-						resolved,
-					);
-				}
-				return compileJsonSchema(parsed, toRelativePosix(io.cwd, resolved));
-			}
-		}
-		return loadSchema(resolved);
+		return loadSchemaFile(path.resolve(io.cwd, schemaOpt), io);
 	}
-
-	const defaultJson = path.resolve(io.cwd, "env.schema.json");
-	const jsonContent = await io.readFile(defaultJson);
-	if (jsonContent !== null) {
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(jsonContent);
-		} catch (err) {
-			const msg = err instanceof Error ? err.message : String(err);
-			throw new SchemaError(
-				`Invalid JSON in ${defaultJson}: ${msg}`,
-				defaultJson,
-			);
+	for (const name of SCHEMA_FILENAMES) {
+		const candidate = path.resolve(io.cwd, name);
+		if ((await io.fileKind(candidate)) !== "missing") {
+			return loadSchemaFile(candidate, io);
 		}
-		return compileJsonSchema(parsed, "env.schema.json");
 	}
-
-	return loadSchema(io.cwd);
+	return loadSchema(undefined, io.cwd); // Reports which names it looked for.
 }

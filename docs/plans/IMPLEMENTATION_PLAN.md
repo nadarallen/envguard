@@ -442,6 +442,10 @@ No hosting target is needed: envguard has no server component. GitHub Actions is
 - **Edge cases:** the demo's fake secret must not trigger GitHub push protection (use a high-entropy random string, not a provider-shaped token).
 - **Acceptance:** `npx vitest run test/examples`
 - **DoD:** screenshots are of real runs (no mock-ups).
+> Note: The demo gives `EG001, EG002, EG003, EG003, EG010, EG012, EG023`. EG012 comes with the extra variable: a key that is neither in the schema nor in the example breaks both rules.
+> Note: `COOKIE_SALT` and `LOG_LEVEL` joined the schema for the high-entropy value and the drift key. The value has no provider's form, so neither gitleaks nor GitHub's push protection stops at it.
+> Note: The demo showed that the CLI preferred `env.schema.json` when both schemas exist. It now follows the order of FR-05.
+> Note: `check-text.png` and `precommit-block.png` are pictures of real runs. `github-annotations.png` needs a real pull request on GitHub, so it is missing and this box stays open.
 
 ### [ ] T9.2 README update for v0.1.0
 - **Files:** `README.md`, `CHANGELOG.md`.

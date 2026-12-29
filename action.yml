@@ -7,7 +7,7 @@ branding:
 
 inputs:
   schema:
-    description: Schema file. Empty finds env.schema.json, .ts, .mts, .mjs or .js by itself.
+    description: Schema file. Empty finds env.schema.ts, .mts, .mjs, .js or .json by itself, in this order.
     default: ""
   env-file:
     description: Env file to validate.

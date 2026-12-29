@@ -9,6 +9,7 @@
 			"!**/*.md",
 			"!**/node_modules",
 			"!**/package-lock.json",
+			"!**/examples/demo/src/env.ts",
 			"!**/test/fixtures/schemas/json/broken.json"
 		]
 	},

@@ -52,13 +52,24 @@ describe("cli check", () => {
 		expect(err).toContain("envguard check --help");
 	});
 
-	it("exits 2 when no schema can be found", async () => {
+	it("exits 2 when no schema can be found and names what it looked for", async () => {
+		const io = createMemoryIo({ cwd: "/workspace/nonexistent-dir" });
+		expect(await main(["check"], io)).toBe(2);
+		expect(io.err.join("")).toContain(
+			"No schema file found in /workspace/nonexistent-dir (looked for env.schema.ts, env.schema.mts",
+		);
+	});
+
+	it("prefers env.schema.ts over env.schema.json", async () => {
+		// Only the kind of file is asked for in memory, so loading it fails and names it.
 		const io = createMemoryIo({
-			cwd: "/workspace/nonexistent-dir",
+			files: {
+				"/workspace/env.schema.ts": "",
+				"/workspace/env.schema.json": VALID_SCHEMA,
+			},
 		});
-		const code = await main(["check"], io);
-		expect(code).toBe(2);
-		expect(io.err.join("")).toContain("Schema file not found");
+		expect(await main(["check"], io)).toBe(2);
+		expect(io.err.join("")).toContain("env.schema.ts");
 	});
 
 	it("from-process validates io.env instead of a file", async () => {
