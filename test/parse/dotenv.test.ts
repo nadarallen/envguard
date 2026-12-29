@@ -238,4 +238,123 @@ describe("parseDotenv", () => {
 		expect(res.entries).toHaveLength(2);
 		expect(elapsed).toBeLessThan(1000);
 	});
+
+	it("treats lone CR as a line break everywhere", () => {
+		expect(parseDotenv("A=1\rB=2").entries).toEqual([
+			{
+				key: "A",
+				value: "1",
+				line: 1,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+			{
+				key: "B",
+				value: "2",
+				line: 2,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+
+		expect(parseDotenv("\r")).toEqual({
+			file: ".env",
+			entries: [],
+			diagnostics: [],
+		});
+
+		const mixed = parseDotenv("\r\r\n\rA=1");
+		expect(mixed.entries).toEqual([
+			{
+				key: "A",
+				value: "1",
+				line: 4,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+
+		const commented = parseDotenv("# c\rA=1");
+		expect(commented.entries).toEqual([
+			{
+				key: "A",
+				value: "1",
+				line: 2,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+
+		const quoted = parseDotenv('A="x\ry"\rB=1');
+		expect(quoted.entries).toEqual([
+			{
+				key: "A",
+				value: "x\ry",
+				line: 1,
+				column: 1,
+				quoted: "double",
+				allow: false,
+			},
+			{
+				key: "B",
+				value: "1",
+				line: 3,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+
+		const unterminatedDouble = parseDotenv('A="x\rB=1');
+		expect(unterminatedDouble.diagnostics).toHaveLength(1);
+		expect(unterminatedDouble.diagnostics[0]?.line).toBe(1);
+		expect(unterminatedDouble.entries).toEqual([
+			{
+				key: "B",
+				value: "1",
+				line: 2,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+
+		const unterminatedSingle = parseDotenv("A='x\rB=1");
+		expect(unterminatedSingle.diagnostics).toHaveLength(1);
+		expect(unterminatedSingle.diagnostics[0]?.line).toBe(1);
+		expect(unterminatedSingle.entries).toEqual([
+			{
+				key: "B",
+				value: "1",
+				line: 2,
+				column: 1,
+				quoted: "none",
+				allow: false,
+			},
+		]);
+	});
+
+	it("terminates on all short strings over parser-significant characters", () => {
+		const chars = ["A", "=", '"', "'", "#", "\\", " ", "\r", "\n"];
+		const start = performance.now();
+		let count = 0;
+
+		function visit(prefix: string, depth: number): void {
+			parseDotenv(prefix);
+			count++;
+			if (depth === 5) return;
+			for (const ch of chars) {
+				visit(prefix + ch, depth + 1);
+			}
+		}
+
+		visit("", 0);
+		const elapsed = performance.now() - start;
+		expect(count).toBe(66430);
+		expect(elapsed).toBeLessThan(2000);
+	});
 });

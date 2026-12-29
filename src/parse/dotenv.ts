@@ -59,7 +59,7 @@ function consumeLineBreak(text: string, i: number): number {
 	if (text.charCodeAt(i) === 0x0d && text.charCodeAt(i + 1) === 0x0a) {
 		return i + 2;
 	}
-	if (text.charCodeAt(i) === 0x0a) {
+	if (text.charCodeAt(i) === 0x0a || text.charCodeAt(i) === 0x0d) {
 		return i + 1;
 	}
 	return i;
@@ -273,7 +273,7 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 							segStart = i;
 							continue;
 						}
-						if (c === 0x0a) {
+						if (c === 0x0a || c === 0x0d) {
 							line++;
 							lineStart = i + 1;
 						}
