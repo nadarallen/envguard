@@ -1,9 +1,11 @@
 import type { CheckOptions } from "./commands/check.ts";
+import type { ScanCommandOptions } from "./commands/scan.ts";
 
 export type ParsedCommand =
 	| { kind: "version" }
 	| { kind: "help"; command?: string }
 	| { kind: "check"; options: CheckOptions }
+	| { kind: "scan"; options: ScanCommandOptions }
 	| { kind: "error"; message: string };
 
 const VALID_FORMATS = new Set(["text", "json", "github"]);
@@ -60,6 +62,26 @@ Exit codes:
   0  No errors (and warnings <= --max-warnings)
   1  Validation or secret errors found, or warnings exceeded
   2  Usage error or invalid/missing schema
+`;
+
+export const SCAN_HELP = `envguard scan - scan files or staged git blobs for secrets
+
+Usage:
+  envguard scan [files...] [options]
+
+Options:
+  --staged               Scan staged git blobs instead of files
+  --format <fmt>         Output format: text, json, github (default: text)
+  --help                 Show this help message
+
+Examples:
+  envguard scan .env.example config.ts
+  envguard scan --staged
+
+Exit codes:
+  0  No secrets found
+  1  Secret findings detected
+  2  Usage error, unreadable file, or not a git repository
 `;
 
 function usageError(what: string, how: string, helpCmd: string): ParsedCommand {
@@ -194,6 +216,84 @@ function parseCheckArgs(args: readonly string[]): ParsedCommand {
 	return { kind: "check", options };
 }
 
+function parseScanArgs(args: readonly string[]): ParsedCommand {
+	const options: ScanCommandOptions = {
+		files: [],
+		staged: false,
+		format: "text",
+	};
+	let endOfOptions = false;
+
+	for (let i = 0; i < args.length; i++) {
+		const raw = args[i];
+		if (raw === undefined) continue;
+
+		if (endOfOptions) {
+			options.files.push(raw);
+			continue;
+		}
+		if (raw === "--") {
+			endOfOptions = true;
+			continue;
+		}
+		if (raw === "--help" || raw === "-h") {
+			return { kind: "help", command: "scan" };
+		}
+
+		const eqIdx = raw.indexOf("=");
+		const flag = eqIdx === -1 ? raw : raw.slice(0, eqIdx);
+		const inlineVal = eqIdx === -1 ? undefined : raw.slice(eqIdx + 1);
+
+		if (flag === "--staged") {
+			options.staged = true;
+			continue;
+		}
+		if (flag === "--format") {
+			let val: string | null = null;
+			if (inlineVal !== undefined) {
+				val = inlineVal;
+			} else if (i + 1 < args.length) {
+				i++;
+				val = args[i] ?? null;
+			}
+			if (val === null || !VALID_FORMATS.has(val)) {
+				return usageError(
+					`error: invalid --format${val !== null ? `: ${val}` : ""}`,
+					"Usage: envguard scan --format text|json|github",
+					"envguard scan --help",
+				);
+			}
+			options.format = val as "text" | "json" | "github";
+			continue;
+		}
+		if (raw.startsWith("-")) {
+			return usageError(
+				`error: unknown option '${flag}'`,
+				"Usage: envguard scan [files...] [--staged] [--format text|json|github]",
+				"envguard scan --help",
+			);
+		}
+		options.files.push(raw);
+	}
+
+	if (options.staged && options.files.length > 0) {
+		return usageError(
+			"error: cannot pass files together with --staged",
+			"Usage: envguard scan [files...] | envguard scan --staged",
+			"envguard scan --help",
+		);
+	}
+	if (!options.staged && options.files.length === 0) {
+		return usageError(
+			"error: missing file argument(s) or --staged",
+			"Usage: envguard scan [files...] | envguard scan --staged",
+			"envguard scan --help",
+		);
+	}
+
+	return { kind: "scan", options };
+}
+
 export function parseArgs(argv: readonly string[]): ParsedCommand {
 	if (argv.length === 0) {
 		return { kind: "help" };
@@ -208,6 +308,9 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
 	}
 	if (first === "check") {
 		return parseCheckArgs(argv.slice(1));
+	}
+	if (first === "scan") {
+		return parseScanArgs(argv.slice(1));
 	}
 
 	return usageError(

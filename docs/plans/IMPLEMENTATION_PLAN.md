@@ -308,7 +308,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/cli && node src/cli.ts check --schema test/fixtures/projects/valid/env.schema.json --env test/fixtures/projects/valid/.env`
 - **DoD:** standard DoD.
 
-### [ ] T5.3 `scan` command
+### [x] T5.3 `scan` command
 - **Files:** `src/cli/commands/scan.ts`, `test/cli/scan.test.ts`.
 - **Behaviour:** `scan files…` → `scanText` per file (mode `example` for `*.example|sample|template` env files, `env` for other `.env*` files, `generic` otherwise) + EG022 when relevant; `--staged` reads staged blobs via `GitPort`. Exit 1 on any error.
 - **Tests:**

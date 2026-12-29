@@ -1,0 +1,145 @@
+import * as path from "node:path";
+import {
+	type Diagnostic,
+	diag,
+	sortDiagnostics,
+	summarize,
+} from "../../report/diagnostic.ts";
+import { formatGithub } from "../../report/github.ts";
+import { formatJson } from "../../report/json.ts";
+import { formatText } from "../../report/text.ts";
+import { checkSkippable, type ScanMode, scanText } from "../../secrets/scan.ts";
+import type { Io } from "../io.ts";
+
+export interface ScanCommandOptions {
+	files: string[];
+	staged: boolean;
+	format: "text" | "json" | "github";
+}
+
+const EXAMPLE_ENV_NAMES = new Set([
+	".env.example",
+	".env.sample",
+	".env.template",
+]);
+
+export function scanModeForFile(filePath: string): ScanMode {
+	const base = path.posix.basename(filePath.split(path.sep).join("/"));
+	if (
+		EXAMPLE_ENV_NAMES.has(base) ||
+		base.endsWith(".env.example") ||
+		base.endsWith(".env.sample") ||
+		base.endsWith(".env.template")
+	) {
+		return "example";
+	}
+	if (base === ".env" || base.startsWith(".env.") || base.endsWith(".env")) {
+		return "env";
+	}
+	return "generic";
+}
+
+function toRelativePosix(cwd: string, targetPath: string): string {
+	const rel = path.relative(cwd, targetPath);
+	return rel.split(path.sep).join("/");
+}
+
+function emitReport(
+	diagnostics: Diagnostic[],
+	format: ScanCommandOptions["format"],
+	io: Io,
+): void {
+	if (format === "json") {
+		io.stdout(formatJson(diagnostics));
+	} else if (format === "github") {
+		io.stdout(formatGithub(diagnostics));
+	} else {
+		const useColor =
+			io.isTTY && !Object.hasOwn(io.env, "NO_COLOR") && io.env.TERM !== "dumb";
+		io.stdout(formatText(diagnostics, { color: useColor }));
+	}
+}
+
+export async function runScan(
+	opts: ScanCommandOptions,
+	io: Io,
+): Promise<number> {
+	const diagnostics: Diagnostic[] = [];
+	let skippedCount = 0;
+	let hadIoError = false;
+
+	if (opts.staged) {
+		let isRepo = false;
+		try {
+			isRepo = await io.git.isRepo();
+		} catch {
+			io.stderr("error: git is unavailable\n");
+			return 2;
+		}
+		if (!isRepo) {
+			io.stderr("error: not a git repository\n");
+			return 2;
+		}
+
+		const stagedFiles = await io.git.stagedFiles();
+		if (stagedFiles.length === 0) {
+			return 0;
+		}
+
+		for (const filePath of stagedFiles) {
+			const mode = scanModeForFile(filePath);
+			if (mode === "env") {
+				diagnostics.push(
+					diag(
+						"EG022",
+						`Staged env file "${filePath}" should not be committed to git`,
+						{ file: filePath },
+					),
+				);
+			}
+			const content = await io.git.readStaged(filePath);
+			if (checkSkippable(content) !== null) {
+				skippedCount++;
+				continue;
+			}
+			diagnostics.push(...scanText(content, { file: filePath, mode }));
+		}
+	} else {
+		for (const fileArg of opts.files) {
+			const resolved = path.resolve(io.cwd, fileArg);
+			const displayPath = toRelativePosix(io.cwd, resolved) || fileArg;
+			let content: string | null;
+			try {
+				content = await io.readFile(resolved);
+			} catch {
+				io.stderr(`error: cannot read file: ${fileArg}\n`);
+				hadIoError = true;
+				continue;
+			}
+			if (content === null) {
+				io.stderr(`error: file not found: ${fileArg}\n`);
+				hadIoError = true;
+				continue;
+			}
+			if (checkSkippable(content) !== null) {
+				skippedCount++;
+				continue;
+			}
+			const mode = scanModeForFile(displayPath);
+			diagnostics.push(...scanText(content, { file: displayPath, mode }));
+		}
+	}
+
+	if (skippedCount > 0) {
+		io.stderr(`notice: skipped ${skippedCount} binary or too-large file(s)\n`);
+	}
+
+	const sorted = sortDiagnostics(diagnostics);
+	const summary = summarize(sorted);
+	emitReport(sorted, opts.format, io);
+
+	if (hadIoError) {
+		return 2;
+	}
+	return summary.errors > 0 ? 1 : 0;
+}
