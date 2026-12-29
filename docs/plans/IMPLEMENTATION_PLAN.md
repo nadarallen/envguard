@@ -47,7 +47,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npm ci && npm run check && npm run build && node dist/cli.js --version`
 - **DoD:** standard DoD; `dist/` contains `index.js`, `index.d.ts`, `cli.js`.
 
-### [ ] T0.2 Shared test helpers and diagnostics core
+### [x] T0.2 Shared test helpers and diagnostics core
 - **Files:** `src/report/diagnostic.ts`, `src/report/redact.ts`, `test/helpers/memory-io.ts`, `test/report/diagnostic.test.ts`, `test/report/redact.test.ts`.
 - **Signatures:**
   - `type RuleCode = "EG001" | … | "EG023"`; `const RULES: Record<RuleCode, { name: string; severity: Severity }>` (table in ARCHITECTURE §3).
