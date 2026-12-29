@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import { VERSION } from "../index.ts";
 import type { Schema, VarSpec, VarType } from "../schema/model.ts";
 
+function safeJson(value: unknown): string {
+	return JSON.stringify(value).replace(
+		/[\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+		(ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+}
+
 function escapeJsDoc(text: string): string {
 	return text
 		.replaceAll("*/", "*\\/")
@@ -9,7 +16,17 @@ function escapeJsDoc(text: string): string {
 		.replaceAll("\n", " ")
 		.replaceAll("\r", " ")
 		.replaceAll("\u2028", " ")
-		.replaceAll("\u2029", " ");
+		.replaceAll("\u2029", " ")
+		.replace(
+			// biome-ignore lint/suspicious/noControlCharactersInRegex: these are the characters to escape
+			/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+			(ch) => {
+				const code = ch.charCodeAt(0);
+				return code < 0x20 || code === 0x7f
+					? `\\x${code.toString(16).padStart(2, "0")}`
+					: `\\u${code.toString(16).padStart(4, "0")}`;
+			},
+		);
 }
 
 function tsTypeFor(spec: VarSpec): string {
@@ -27,7 +44,7 @@ function tsTypeFor(spec: VarSpec): string {
 		case "enum": {
 			const values = spec.values ?? [];
 			if (values.length === 0) return "string";
-			return values.map((v) => JSON.stringify(v)).join(" | ");
+			return values.map((v) => safeJson(v)).join(" | ");
 		}
 		case "json":
 			return "unknown";
@@ -47,9 +64,10 @@ function emitHelpers(
 			'\tlet out = "";',
 			"\tlet len = 0;",
 			"\tfor (const ch of v) {",
-			'\t\tconst esc = ch === "\\n" ? "\\\\n" : ch === "\\r" ? "\\\\r" : ch === "\\t" ? "\\\\t" : ch;',
+			"\t\tconst code = ch.codePointAt(0);",
+			'\t\tconst esc = ch === "\\n" ? "\\\\n" : ch === "\\r" ? "\\\\r" : ch === "\\t" ? "\\\\t" : code !== undefined && (code < 0x20 || code === 0x7f) ? "\\\\x" + code.toString(16).padStart(2, "0") : code !== undefined && ((code >= 0x80 && code <= 0x9f) || code === 0x200e || code === 0x200f || (code >= 0x2028 && code <= 0x2029) || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) ? "\\\\u" + code.toString(16).padStart(4, "0") : ch;',
 			"\t\tfor (const ech of esc) {",
-			"\t\t\tif (len >= 40) return `${out}…`;",
+			'\t\t\tif (len >= 40) return out + "…";',
 			"\t\t\tout += ech;",
 			"\t\t\tlen++;",
 			"\t\t}",
@@ -166,9 +184,9 @@ function emitHelpers(
 
 function failExpr(key: string, msgExpr: string, secret: boolean): string {
 	if (secret) {
-		return `errors.push(${JSON.stringify(`${key}: `)} + ${msgExpr});`;
+		return `errors.push(${safeJson(`${key}: `)} + ${msgExpr});`;
 	}
-	return `errors.push(${JSON.stringify(`${key}: `)} + ${msgExpr} + " (got " + _preview(raw) + ")");`;
+	return `errors.push(${safeJson(`${key}: `)} + ${msgExpr} + " (got " + _preview(raw) + ")");`;
 }
 
 export function generateAccessor(
@@ -213,7 +231,7 @@ export function generateAccessor(
 		const typeStr = optional
 			? `${tsTypeFor(spec)} | undefined`
 			: tsTypeFor(spec);
-		bodyLines.push(`\treadonly ${JSON.stringify(key)}: ${typeStr};`);
+		bodyLines.push(`\treadonly ${safeJson(key)}: ${typeStr};`);
 	}
 	bodyLines.push("}", "");
 
@@ -229,7 +247,7 @@ export function generateAccessor(
 	for (const key of keys) {
 		const spec = schema.vars[key];
 		if (!spec) continue;
-		const keyLit = JSON.stringify(key);
+		const keyLit = safeJson(key);
 		const varName = `v_${key.replace(/[^A-Za-z0-9_]/g, "_")}`;
 
 		bodyLines.push(`\t{`);
@@ -238,10 +256,10 @@ export function generateAccessor(
 		);
 		bodyLines.push(`\t\tif (raw === undefined || raw === "") {`);
 		if (spec.default !== undefined) {
-			bodyLines.push(`\t\t\tout[${keyLit}] = ${JSON.stringify(spec.default)};`);
+			bodyLines.push(`\t\t\tout[${keyLit}] = ${safeJson(spec.default)};`);
 		} else if (spec.required) {
 			bodyLines.push(
-				`\t\t\terrors.push(${JSON.stringify(`${key}: missing required variable`)});`,
+				`\t\t\terrors.push(${safeJson(`${key}: missing required variable`)});`,
 			);
 		} else {
 			bodyLines.push(`\t\t\tout[${keyLit}] = undefined;`);
@@ -252,56 +270,79 @@ export function generateAccessor(
 		if (spec.type === "int") {
 			bodyLines.push(`\t\t\tconst ${varName} = _int(raw);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected an integer"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected an integer"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "number") {
 			bodyLines.push(`\t\t\tconst ${varName} = _num(raw);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected a finite number"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected a finite number"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "boolean") {
 			bodyLines.push(`\t\t\tconst ${varName} = _bool(raw);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected a boolean (true/false/1/0/yes/no/on/off)"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected a boolean (true/false/1/0/yes/no/on/off)"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "url") {
 			const protos =
 				spec.protocols && spec.protocols.length > 0
-					? `, ${JSON.stringify(spec.protocols)}`
+					? `, ${safeJson(spec.protocols)}`
 					: "";
 			bodyLines.push(`\t\t\tconst ${varName} = _url(raw${protos});`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected a valid URL"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected a valid URL"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "port") {
 			bodyLines.push(`\t\t\tconst ${varName} = _port(raw);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected a port between 1 and 65535"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected a port between 1 and 65535"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "email") {
 			bodyLines.push(`\t\t\tconst ${varName} = _email(raw);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify("expected a valid email address"), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson("expected a valid email address"), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "enum") {
-			const vals = JSON.stringify(spec.values ?? []);
+			const vals = safeJson(spec.values ?? []);
 			bodyLines.push(`\t\t\tconst ${varName} = _enum(raw, ${vals} as const);`);
 			bodyLines.push(
-				`\t\t\tif (${varName} === null) { ${failExpr(key, JSON.stringify(`expected one of: ${(spec.values ?? []).join(", ")}`), spec.secret)} }`,
+				`\t\t\tif (${varName} === null) { ${failExpr(key, safeJson(`expected one of: ${(spec.values ?? []).join(", ")}`), spec.secret)} }`,
 			);
 			coercedVar = varName;
 		} else if (spec.type === "json") {
 			bodyLines.push(`\t\t\tconst ${varName} = _json(raw);`);
 			bodyLines.push(
-				`\t\t\tif (!${varName}.ok) { ${failExpr(key, JSON.stringify("expected valid JSON"), spec.secret)} }`,
+				`\t\t\tif (!${varName}.ok) {`,
+				`\t\t\t\t${failExpr(key, safeJson("expected valid JSON"), spec.secret)}`,
+				`\t\t\t} else {`,
 			);
-			coercedVar = `${varName}.value`;
+			if (spec.pattern !== undefined) {
+				bodyLines.push(
+					`\t\t\t\tif (!new RegExp("^(?:" + ${safeJson(spec.pattern)} + ")$").test(raw)) {`,
+					`\t\t\t\t\t${failExpr(key, safeJson(`value does not match pattern /${spec.pattern}/`), spec.secret)}`,
+					`\t\t\t\t}`,
+				);
+			}
+			if (spec.min !== undefined) {
+				bodyLines.push(
+					`\t\t\t\tif (_len(raw) < ${spec.min}) { ${failExpr(key, safeJson(`length must be >= ${spec.min}`), spec.secret)} }`,
+				);
+			}
+			if (spec.max !== undefined) {
+				bodyLines.push(
+					`\t\t\t\tif (_len(raw) > ${spec.max}) { ${failExpr(key, safeJson(`length must be <= ${spec.max}`), spec.secret)} }`,
+				);
+			}
+			bodyLines.push(`\t\t\t\tout[${keyLit}] = ${varName}.value;`);
+			bodyLines.push(`\t\t\t}`);
+			bodyLines.push(`\t\t}`);
+			bodyLines.push(`\t}`);
+			continue;
 		}
 
 		const hasExtraChecks =
@@ -310,17 +351,12 @@ export function generateAccessor(
 			spec.max !== undefined;
 
 		if (hasExtraChecks) {
-			const okCond =
-				spec.type === "string"
-					? "true"
-					: spec.type === "json"
-						? `${varName}.ok`
-						: `${varName} !== null`;
+			const okCond = spec.type === "string" ? "true" : `${varName} !== null`;
 			bodyLines.push(`\t\t\tif (${okCond}) {`);
 			if (spec.pattern !== undefined) {
 				bodyLines.push(
-					`\t\t\t\tif (!new RegExp("^(?:" + ${JSON.stringify(spec.pattern)} + ")$").test(raw)) {`,
-					`\t\t\t\t\t${failExpr(key, JSON.stringify(`value does not match pattern /${spec.pattern}/`), spec.secret)}`,
+					`\t\t\t\tif (!new RegExp("^(?:" + ${safeJson(spec.pattern)} + ")$").test(raw)) {`,
+					`\t\t\t\t\t${failExpr(key, safeJson(`value does not match pattern /${spec.pattern}/`), spec.secret)}`,
 					`\t\t\t\t}`,
 				);
 			}
@@ -333,7 +369,7 @@ export function generateAccessor(
 						? `must be >= ${spec.min}`
 						: `length must be >= ${spec.min}`;
 					bodyLines.push(
-						`\t\t\t\tif (${measureExpr} < ${spec.min}) { ${failExpr(key, JSON.stringify(msg), spec.secret)} }`,
+						`\t\t\t\tif (${measureExpr} < ${spec.min}) { ${failExpr(key, safeJson(msg), spec.secret)} }`,
 					);
 				}
 				if (spec.max !== undefined) {
@@ -341,7 +377,7 @@ export function generateAccessor(
 						? `must be <= ${spec.max}`
 						: `length must be <= ${spec.max}`;
 					bodyLines.push(
-						`\t\t\t\tif (${measureExpr} > ${spec.max}) { ${failExpr(key, JSON.stringify(msg), spec.secret)} }`,
+						`\t\t\t\tif (${measureExpr} > ${spec.max}) { ${failExpr(key, safeJson(msg), spec.secret)} }`,
 					);
 				}
 			}

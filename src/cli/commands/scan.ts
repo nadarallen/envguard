@@ -11,6 +11,7 @@ import { sanitizeText } from "../../report/sanitize.ts";
 import { formatText } from "../../report/text.ts";
 import { checkSkippable, type ScanMode, scanText } from "../../secrets/scan.ts";
 import type { Io } from "../io.ts";
+import { toRelativePosix } from "./shared.ts";
 
 export interface ScanCommandOptions {
 	files: string[];
@@ -38,11 +39,6 @@ export function scanModeForFile(filePath: string): ScanMode {
 		return "env";
 	}
 	return "generic";
-}
-
-function toRelativePosix(cwd: string, targetPath: string): string {
-	const rel = path.relative(cwd, targetPath);
-	return rel.split(path.sep).join("/");
 }
 
 function emitReport(

@@ -8,17 +8,13 @@ import { parseDotenv } from "../../parse/dotenv.ts";
 import { sanitizeText } from "../../report/sanitize.ts";
 import { IDENTIFIER_RE } from "../../schema/model.ts";
 import type { Io } from "../io.ts";
+import { toRelativePosix } from "./shared.ts";
 
 export interface InitOptions {
 	example: string;
 	format: "ts" | "json";
 	out?: string;
 	force: boolean;
-}
-
-function toRelativePosix(cwd: string, targetPath: string): string {
-	const rel = path.relative(cwd, targetPath);
-	return rel.split(path.sep).join("/");
 }
 
 export async function runInit(opts: InitOptions, io: Io): Promise<number> {
