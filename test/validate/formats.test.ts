@@ -173,4 +173,25 @@ describe("coerce", () => {
 			expect(res.reason).not.toContain(raw);
 		}
 	});
+
+	it.each([
+		["a@b.co", true],
+		["a.b+c@d.e.fr", true],
+		["a@b", false],
+		["@b.co", false],
+		["a@@b.co", false],
+		["a b@c.de", false],
+		["a@.co", false],
+		["a@co.", false],
+	])("email %s", (raw, ok) => {
+		expect(coerce(spec({ type: "email" }), raw).ok).toBe(ok);
+	});
+
+	it("checks a very long email value quickly", () => {
+		const start = performance.now();
+		expect(coerce(spec({ type: "email" }), `a@${".".repeat(65536)}@`).ok).toBe(
+			false,
+		);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
 });

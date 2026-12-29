@@ -75,6 +75,11 @@ function emitHelpers(
 			"\treturn out;",
 			"}",
 			"",
+			"// A long value may be a secret in the wrong variable, so only short ones are shown.",
+			"function _got(raw: string): string {",
+			'\treturn raw.length > 14 ? "" : " (got " + _preview(raw) + ")";',
+			"}",
+			"",
 		);
 	}
 
@@ -155,7 +160,8 @@ function emitHelpers(
 	if (usedTypes.has("email")) {
 		lines.push(
 			"function _email(raw: string): string | null {",
-			"\treturn /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(raw) ? raw : null;",
+			'\tconst at = raw.indexOf("@");',
+			'\treturn at > 0 && at === raw.lastIndexOf("@") && !/\\s/.test(raw) && raw.slice(at + 2, -1).includes(".") ? raw : null;',
 			"}",
 			"",
 		);
@@ -186,7 +192,7 @@ function failExpr(key: string, msgExpr: string, secret: boolean): string {
 	if (secret) {
 		return `errors.push(${safeJson(`${key}: `)} + ${msgExpr});`;
 	}
-	return `errors.push(${safeJson(`${key}: `)} + ${msgExpr} + " (got " + _preview(raw) + ")");`;
+	return `errors.push(${safeJson(`${key}: `)} + ${msgExpr} + _got(raw));`;
 }
 
 export function generateAccessor(

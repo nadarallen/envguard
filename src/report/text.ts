@@ -3,6 +3,8 @@ import { sanitizeText } from "./sanitize.ts";
 
 export interface TextFormatOptions {
 	color?: boolean;
+	/** Warnings that are left out of the list but still counted. */
+	hiddenWarnings?: number;
 }
 
 const ANSI = {
@@ -33,7 +35,8 @@ export function formatText(
 	options: TextFormatOptions = {},
 ): string {
 	const color = options.color === true;
-	if (diagnostics.length === 0) {
+	const hidden = options.hiddenWarnings ?? 0;
+	if (diagnostics.length === 0 && hidden === 0) {
 		return `${style("✔ No problems found", ANSI.green, color)}\n`;
 	}
 
@@ -90,10 +93,12 @@ export function formatText(
 		sections.push(lines.join("\n"));
 	}
 
-	const { errors, warnings } = summarize(sorted);
+	const counts = summarize(sorted);
+	const errors = counts.errors;
+	const warnings = counts.warnings + hidden;
 	const summarySymbol = errors > 0 ? "✖" : "⚠";
 	const summaryColor = errors > 0 ? ANSI.red : ANSI.yellow;
 	const summaryText = `${summarySymbol} ${plural(errors, "error")}, ${plural(warnings, "warning")}`;
 
-	return `${sections.join("\n\n")}\n\n${style(summaryText, summaryColor, color)}\n`;
+	return `${[...sections, style(summaryText, summaryColor, color)].join("\n\n")}\n`;
 }

@@ -132,4 +132,39 @@ describe("cli init", () => {
 		expect(written).toContain("constructor: e.string()");
 		expect(written).toContain("toString: e.string()");
 	});
+
+	it("writes env.schema.mts when package.json says commonjs", async () => {
+		const io = createMemoryIo({
+			files: {
+				"/workspace/.env.example": "PORT=3000\n",
+				"/workspace/package.json": '{"type":"commonjs"}',
+			},
+		});
+		expect(await main(["init"], io)).toBe(0);
+		expect(io.files.has("/workspace/env.schema.mts")).toBe(true);
+		expect(io.files.has("/workspace/env.schema.ts")).toBe(false);
+	});
+
+	it("refuses beside another schema unless forced or given --out", async () => {
+		const files = {
+			"/workspace/.env.example": "PORT=3000\n",
+			"/workspace/env.schema.json": "{}",
+		};
+		const io = createMemoryIo({ files });
+		expect(await main(["init"], io)).toBe(2);
+		expect(io.err.join("")).toContain("env.schema.json");
+		expect(io.files.has("/workspace/env.schema.ts")).toBe(false);
+		expect(await main(["init", "--out", "draft.ts"], io)).toBe(0);
+		expect(await main(["init", "--force"], io)).toBe(0);
+	});
+
+	it("does not write through a dangling link", async () => {
+		const io = createMemoryIo({
+			files: { "/workspace/.env.example": "PORT=3000\n" },
+		});
+		io.fileKind = async (p) =>
+			p === "/workspace/env.schema.ts" ? "other" : "missing";
+		expect(await main(["init"], io)).toBe(2);
+		expect(io.files.has("/workspace/env.schema.ts")).toBe(false);
+	});
 });

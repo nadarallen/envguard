@@ -63,6 +63,8 @@ npm install --save-dev https://github.com/nadarallen/envguard/releases/download/
 
 If you use `createEnv` in production code, install it with `--save` instead of `--save-dev`. envguard is not on the npm registry.
 
+npm 12 warns that it blocked the `prepare` script of envguard. You can ignore that: the script only builds `dist/`, and the package already contains it.
+
 ## Schema
 
 `envguard init` writes a first draft from your `.env.example`. You can also write the schema yourself:
@@ -98,7 +100,7 @@ The same in JSON, for projects without TypeScript:
 |---|---|
 | `string` | Any text |
 | `int`, `number` | Whole numbers; decimal numbers, also `1e3` |
-| `boolean` | `true`, `false`, `1`, `0`, `yes`, `no` in any case |
+| `boolean` | `true`, `false`, `1`, `0`, `yes`, `no`, `on`, `off` in any case |
 | `port` | 1 to 65535 |
 | `url` | An absolute URL, with `protocols` only those |
 | `email` | An email address |
@@ -155,11 +157,11 @@ envguard generate --out src/env.ts
 envguard generate --out src/env.ts --check
 ```
 
-Your code then uses `import { env } from "./env.ts"`.
+Your code then uses `import { env } from "./env.ts"`. A file that envguard did not write is never replaced.
 
 ### `envguard init`
 
-Drafts a schema from `.env.example`. It guesses the types and marks names that look secret. It keeps an existing schema unless you add `--force`.
+Drafts a schema from `.env.example`. It guesses the types and marks names that look secret. It stops if the folder already has a schema, unless you add `--force` or `--out`. In a project with `"type": "commonjs"` in `package.json` the draft is `env.schema.mts`, because Node.js would not load it as `.ts`.
 
 ```sh
 envguard init
@@ -232,6 +234,8 @@ jobs:
 
 A `.env` file is normally not in git, so a job has none. Use `from-process`, or create the file in an earlier step.
 
+The Action sets up Node.js 24, and later steps of the same job use that version too. If they need another one, run `actions/setup-node` after it.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -260,7 +264,7 @@ A `.env` file is normally not in git, so a job has none. Use `from-process`, or 
 
 ## Security
 
-- **Values stay private.** Secret variables and secret findings are never printed. Other wrong values are shown up to 40 characters, so mark sensitive variables as `secret`.
+- **Values stay private.** Secret variables and secret findings are never printed. Another wrong value is shown, up to 40 characters, unless it looks like a secret itself. That check can miss one, so mark sensitive variables as `secret`.
 - **A TypeScript or JavaScript schema is code.** envguard runs it, as your project would. Do not run `check` on a schema you do not trust. JSON schemas are only read.
 - **No network and no telemetry.** The only program that envguard itself starts is `git`.
 - **A finding means the secret needs to be replaced.** Removing it from the file does not remove it from git history.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { main } from "../../src/cli/main.ts";
+import { fakeSecretForPattern } from "../helpers/fake-secrets.ts";
 import { createMemoryIo } from "../helpers/memory-io.ts";
 
 const VALID_SCHEMA = JSON.stringify({
@@ -205,5 +206,42 @@ describe("cli check", () => {
 		const code = await main(["bogus"], io);
 		expect(code).toBe(2);
 		expect(io.err.join("")).toContain("unknown command 'bogus'");
+	});
+
+	it("reads a tracked .env in a subfolder for secrets", async () => {
+		const io = createMemoryIo({
+			cwd: "/workspace/sub",
+			files: {
+				"/workspace/sub/env.schema.json":
+					'{"vars":{"A_TOKEN":{"type":"string"}}}',
+				"/workspace/sub/.env": `A_TOKEN=${fakeSecretForPattern("github-pat")}\n`,
+			},
+			tracked: ["sub/.env"],
+		});
+		await main(["check", "--format", "json"], io);
+		expect(io.out.join("")).toContain("EG020");
+	});
+
+	it("--quiet still says how many warnings made it fail", async () => {
+		const io = createMemoryIo({
+			files: {
+				"/workspace/env.schema.json": '{"vars":{"A":{"type":"string"}}}',
+				"/workspace/.env": "A=1\nB=2\n",
+			},
+		});
+		const code = await main(["check", "--quiet", "--max-warnings", "0"], io);
+		expect(code).toBe(1);
+		expect(io.out.join("")).toContain("1 warning");
+		expect(io.out.join("")).not.toContain("No problems");
+	});
+
+	it("survives a file with very many broken lines", async () => {
+		const io = createMemoryIo({
+			files: {
+				"/workspace/env.schema.json": '{"vars":{}}',
+				"/workspace/.env": "x\n".repeat(200_000),
+			},
+		});
+		expect(await main(["check", "--format", "json"], io)).toBe(1);
 	});
 });

@@ -86,4 +86,15 @@ describe("cli generate", () => {
 		expect(await main(["generate", "--help"], io)).toBe(0);
 		expect(io.out.join("")).toContain("envguard generate");
 	});
+
+	it("refuses to replace a file it did not write", async () => {
+		const io = createMemoryIo({
+			files: { "/workspace/env.schema.json": SCHEMA_JSON },
+		});
+		expect(await main(["generate", "--out", "env.schema.json"], io)).toBe(2);
+		expect(io.err.join("")).toContain("was not written by envguard");
+		expect(io.files.get("/workspace/env.schema.json")).toBe(SCHEMA_JSON);
+		expect(await main(["generate", "--out", "src/env.ts"], io)).toBe(0);
+		expect(await main(["generate", "--out", "src/env.ts"], io)).toBe(0);
+	});
 });

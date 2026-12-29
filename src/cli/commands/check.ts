@@ -129,8 +129,9 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 					parsedEnv !== undefined &&
 					envRel !== undefined
 				) {
+					// Git names the file from the top of the repository, so only ask if there is one.
 					const tracked = await io.git.trackedFiles([envRel]);
-					if (tracked.includes(envRel)) {
+					if (tracked.length > 0) {
 						appendAll(diagnostics, scanParsed(parsedEnv, "env"));
 					}
 				}
@@ -158,7 +159,12 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 		const displayed = opts.quiet
 			? sorted.filter((d) => d.severity === "error")
 			: sorted;
-		io.stdout(formatText(displayed, { color: useColor }));
+		io.stdout(
+			formatText(displayed, {
+				color: useColor,
+				hiddenWarnings: opts.quiet ? summary.warnings : 0,
+			}),
+		);
 	}
 
 	if (summary.errors > 0) {

@@ -18,7 +18,6 @@
 	},
 	"files": [
 		"dist",
-		"action.yml",
 		"README.md",
 		"CHANGELOG.md",
 		"LICENSE"

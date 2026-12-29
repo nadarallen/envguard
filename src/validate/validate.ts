@@ -45,7 +45,10 @@ export function validate(
 
 	const entryMap = new Map<string, Entry>();
 	if (source.kind === "file") {
-		diagnostics.push(...source.parsed.diagnostics);
+		// One by one: a call with very many arguments overflows the stack.
+		for (const d of source.parsed.diagnostics) {
+			diagnostics.push(d);
+		}
 		for (const entry of source.parsed.entries) {
 			// Last occurrence wins for duplicate keys.
 			entryMap.set(entry.key, entry);

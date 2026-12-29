@@ -1,4 +1,5 @@
 import { type Diagnostic, diag } from "../report/diagnostic.ts";
+import { looksSecret, nameLooksSecret } from "../secrets/looks-secret.ts";
 
 export type QuoteKind = "none" | "single" | "double" | "backtick";
 
@@ -192,14 +193,22 @@ export function parseDotenv(text: string, file = ".env"): ParsedFile {
 			continue;
 		}
 
-		if (!KEY_RE.test(key)) {
+		if (!KEY_RE.test(key) || nameLooksSecret(key)) {
+			// A pasted URL or key block without a name lands here: do not repeat it.
+			const hide = key.includes("://") || looksSecret(key);
 			const preview = key.length > 32 ? `${key.slice(0, 32)}...` : key;
 			diagnostics.push(
-				diag("EG006", `Invalid key "${preview}"`, {
-					file,
-					line: keyLine,
-					column: keyColumn,
-				}),
+				diag(
+					"EG006",
+					hide
+						? "Invalid key (not shown, it may hold a secret)"
+						: `Invalid key "${preview}"`,
+					{
+						file,
+						line: keyLine,
+						column: keyColumn,
+					},
+				),
 			);
 			i = skipToLineEnd(text, i);
 			i = consumeLineBreak(text, i);

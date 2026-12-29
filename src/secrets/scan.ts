@@ -174,6 +174,23 @@ function readUnquotedValue(
 	return { value: val, next: end };
 }
 
+/**
+ * The name that a left side assigns to: `const apiKey`, `ENV API_KEY`, `- API_KEY`,
+ * `config["token"]` and `f(token` all end with it.
+ */
+function assignedName(left: string): string {
+	const name = /([A-Za-z_$][\w$.-]*)["'`\])\s?]*$/.exec(left.slice(-256))?.[1];
+	return name ?? (/\s/.test(left) ? "" : left);
+}
+
+/** For `: type =` and `:=` at a colon, the position of the `=`; otherwise -1. */
+function typedAssignment(text: string, colon: number): number {
+	const type = /^:\s*(?:[A-Za-z_][\w.<>[\]|, ]{0,100}?)?\s*=(?=\s*["'`])/.exec(
+		text.slice(colon, colon + 256),
+	);
+	return type === null ? -1 : colon + type[0].length - 1;
+}
+
 function parseGenericAssignments(
 	lineText: string,
 ): Array<{ key: string; value: string }> {
@@ -217,8 +234,13 @@ function parseGenericAssignments(
 		} else {
 			const eqIdx = trimmed.indexOf("=", i);
 			const colonIdx = trimmed.indexOf(":", i);
+			const typedIdx =
+				inObject || colonIdx <= i ? -1 : typedAssignment(trimmed, colonIdx);
 			let sepIdx = -1;
-			if (eqIdx > i && (colonIdx === -1 || eqIdx < colonIdx)) {
+			if (typedIdx !== -1 && (eqIdx === -1 || colonIdx < eqIdx)) {
+				key = assignedName(trimmed.slice(i, colonIdx).trim());
+				sepIdx = typedIdx;
+			} else if (eqIdx > i && (colonIdx === -1 || eqIdx < colonIdx)) {
 				sepIdx = eqIdx;
 			} else if (colonIdx > i) {
 				const afterColon = trimmed[colonIdx + 1];
@@ -234,7 +256,7 @@ function parseGenericAssignments(
 			if (sepIdx <= i) {
 				break;
 			}
-			key = trimmed.slice(i, sepIdx).trim();
+			if (key === "") key = assignedName(trimmed.slice(i, sepIdx).trim());
 			i = sepIdx;
 		}
 
@@ -256,6 +278,11 @@ function parseGenericAssignments(
 		i++; // skip '=' or ':'
 		while (i < trimmed.length && (trimmed[i] === " " || trimmed[i] === "\t")) {
 			i++;
+		}
+
+		// `const options = { token: "..." }`: the names inside count.
+		if (!inObject && trimmed[i] === "{") {
+			return parseGenericAssignments(trimmed.slice(i));
 		}
 
 		const quotedVal = readQuoted(trimmed, i);

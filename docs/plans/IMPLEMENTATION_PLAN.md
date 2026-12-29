@@ -390,6 +390,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 > Note: The command inside the hook is a parameter of `renderHook`, not the environment variable `ENVGUARD_BIN`: a variable would let the surroundings decide what an installed hook runs. Only the tests pass another command.
 > Note: A hook that carries the marker but was changed by hand is kept unless `--force` is given, for `install` and `uninstall`. A foreign hook, a symbolic link or a folder is never removed.
 > Note: `package.json` gets a `prepare` script (`npm run build`). The pre-commit framework installs from a clone of this repository, which has no `dist/`.
+> Note: The entry of the framework hook is `envguard scan --`, so a staged file whose name starts with a dash is read as a file and not as an option.
 
 ### [x] T7.2 Composite GitHub Action
 - **Files:** `action.yml`, `.github/workflows/action-selftest.yml`, `examples/demo/{env.schema.json,.env.example,.env.ci}`.

@@ -151,8 +151,13 @@ export async function loadSchema(
 				{ cause: err },
 			);
 		}
+		const hint =
+			ext === ".ts" &&
+			/import statement outside a module/.test(errorMessage(err))
+				? ` (package.json says "type": "commonjs"; rename the file to env.schema.mts)`
+				: "";
 		throw new SchemaError(
-			`${resolvedPath}: Failed to load schema: ${errorMessage(err)}`,
+			`${resolvedPath}: Failed to load schema: ${errorMessage(err)}${hint}`,
 			resolvedPath,
 			{ cause: err },
 		);

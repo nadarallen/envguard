@@ -7,6 +7,7 @@ import {
 } from "../../init/infer.ts";
 import { parseDotenv } from "../../parse/dotenv.ts";
 import { sanitizeText } from "../../report/sanitize.ts";
+import { SCHEMA_FILENAMES } from "../../schema/load.ts";
 import type { Io } from "../io.ts";
 import { toRelativePosix } from "./shared.ts";
 
@@ -15,6 +16,32 @@ export interface InitOptions {
 	format: "ts" | "json";
 	out?: string;
 	force: boolean;
+}
+
+/** True when the nearest package.json makes Node.js read `.ts` files as CommonJS. */
+async function isCommonJsProject(io: Io): Promise<boolean> {
+	let dir = io.cwd;
+	for (;;) {
+		const text = await io.readFile(path.join(dir, "package.json"));
+		if (text !== null) {
+			try {
+				return (JSON.parse(text) as { type?: unknown }).type === "commonjs";
+			} catch {
+				return false;
+			}
+		}
+		const parent = path.dirname(dir);
+		if (parent === dir) return false;
+		dir = parent;
+	}
+}
+
+async function defaultSchemaName(
+	format: "ts" | "json",
+	io: Io,
+): Promise<string> {
+	if (format === "json") return "env.schema.json";
+	return (await isCommonJsProject(io)) ? "env.schema.mts" : "env.schema.ts";
 }
 
 export async function runInit(opts: InitOptions, io: Io): Promise<number> {
@@ -43,18 +70,28 @@ export async function runInit(opts: InitOptions, io: Io): Promise<number> {
 			`notice: comment at ${sanitizeText(exampleRel)}:${line} not used as a description\n`,
 		);
 	});
-	const defaultOut =
-		opts.format === "json" ? "env.schema.json" : "env.schema.ts";
-	const outPath = path.resolve(io.cwd, opts.out ?? defaultOut);
+	const outPath = path.resolve(
+		io.cwd,
+		opts.out ?? (await defaultSchemaName(opts.format, io)),
+	);
 	const outRel = toRelativePosix(io.cwd, outPath);
 
 	if (!opts.force) {
-		const existing = await io.readFile(outPath);
-		if (existing !== null) {
+		// Not following links: a dangling one would create a file somewhere else.
+		if ((await io.fileKind(outPath)) !== "missing") {
 			io.stderr(
 				`error: ${sanitizeText(outRel)} already exists. Pass --force to overwrite.\n`,
 			);
 			return 2;
+		}
+		// A second schema would silently replace the first one or be ignored.
+		for (const name of opts.out === undefined ? SCHEMA_FILENAMES : []) {
+			if ((await io.fileKind(path.resolve(io.cwd, name))) !== "missing") {
+				io.stderr(
+					`error: this folder already has a schema, ${name}. Pass --force or --out <path> to write another one.\n`,
+				);
+				return 2;
+			}
 		}
 	}
 

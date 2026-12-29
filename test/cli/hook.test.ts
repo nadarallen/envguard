@@ -335,7 +335,7 @@ describe("pre-commit framework", () => {
 	it("offers the hook envguard-scan with the staged file names", async () => {
 		const text = await fs.readFile(".pre-commit-hooks.yaml", "utf8");
 		expect(text).toContain("- id: envguard-scan\n");
-		expect(text).toContain("  entry: envguard scan\n");
+		expect(text).toContain("  entry: envguard scan --\n");
 		expect(text).toContain("  language: node\n");
 		expect(text).toContain("  pass_filenames: true\n");
 	});

@@ -1,12 +1,12 @@
 import { preview } from "../report/redact.ts";
 import type { VarSpec } from "../schema/model.ts";
+import { looksSecret } from "../secrets/looks-secret.ts";
 
 export type CoerceResult =
 	{ ok: true; value: unknown } | { ok: false; reason: string };
 
 const INT_RE = /^[+-]?\d+$/;
 const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const patternCache = new Map<string, RegExp>();
 
@@ -19,8 +19,19 @@ function getPattern(source: string): RegExp {
 	return re;
 }
 
+/** Something, one "@", and a domain with a dot inside. Takes linear time, unlike one regex for it. */
+function isEmail(raw: string): boolean {
+	const at = raw.indexOf("@");
+	return (
+		at > 0 &&
+		at === raw.lastIndexOf("@") &&
+		!/\s/.test(raw) &&
+		raw.slice(at + 2, -1).includes(".")
+	);
+}
+
 function fail(spec: VarSpec, message: string, raw?: string): CoerceResult {
-	if (spec.secret || raw === undefined) {
+	if (spec.secret || raw === undefined || looksSecret(raw)) {
 		return { ok: false, reason: message };
 	}
 	return { ok: false, reason: `${message} (got ${preview(raw)})` };
@@ -119,7 +130,7 @@ function coerceBase(spec: VarSpec, raw: string): CoerceResult {
 		}
 
 		case "email": {
-			if (!EMAIL_RE.test(raw)) {
+			if (!isEmail(raw)) {
 				return fail(spec, "expected a valid email address", raw);
 			}
 			return { ok: true, value: raw };

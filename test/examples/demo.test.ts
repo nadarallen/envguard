@@ -70,6 +70,17 @@ describe("examples/demo", () => {
 		},
 	);
 
+	it("init drafts a schema that loads in a CommonJS project", async () => {
+		const run = await demo();
+		const { cwd } = run("--version");
+		await fs.rm(path.join(cwd, "env.schema.ts"));
+		await fs.rm(path.join(cwd, "env.schema.json"));
+		await fs.writeFile(path.join(cwd, "package.json"), '{"type":"commonjs"}');
+		expect(run("init").code).toBe(0);
+		const args = ["--env", ".env.example", "--no-secrets", "--format", "json"];
+		expect(codes(run("check", ...args).out)).toEqual(["EG004"]);
+	});
+
 	it("its valid environment passes", async () => {
 		const run = await demo();
 		const args = ["check", "--env", ".env.ci", "--example", ".env.ci"];
