@@ -1,5 +1,6 @@
 {
 	"compilerOptions": {
+		"paths": { "envguard": ["./src/index.ts"] },
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"exactOptionalPropertyTypes": true,

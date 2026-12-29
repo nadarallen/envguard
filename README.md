@@ -1,5 +1,7 @@
 # envguard
 
+[![CI](https://github.com/nadarallen/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/nadarallen/envguard/actions/workflows/ci.yml)
+
 > Validate `.env` files against a typed schema, catch drift and leaked secrets, and get typed accessors — with zero runtime dependencies.
 
 **Status: architecture/planning — implementation in progress**

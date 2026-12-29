@@ -411,13 +411,16 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 No hosting target is needed: envguard has no server component. GitHub Actions is free for public repositories. (Fly.io/Render free tiers are irrelevant here and were not relied on.)
 
-### [ ] T8.1 CI workflow
+### [x] T8.1 CI workflow
 - **Files:** `.github/workflows/ci.yml`.
 - **Behaviour:** on push/PR to `main`: job `lint` (Node 24: `npm ci`, `npm run lint`, `npm run typecheck`); job `test` matrix `{os: ubuntu-latest, node: [22, 24, 26]}` + `{os: windows-latest, node: 24}` running `npm ci` and `npm run coverage`; job `build` (`npm run build`, `npm pack --dry-run`, `node dist/cli.js --version`); job `dogfood`: `node src/cli.ts check --schema examples/demo/env.schema.json --env examples/demo/.env.ci`. Uses `actions/checkout@v4`… pinned majors, `permissions: contents: read`, `concurrency` cancel-in-progress.
 - **Tests:** CI itself; plus a status badge in README.
 - **Edge cases:** Windows line endings (`.gitattributes` with `* text=auto eol=lf` added here).
 - **Acceptance:** push a branch → all jobs green in the Actions tab.
 - **DoD:** CI green on `main`; badge renders.
+
+> Note: Every job's commands ran on the developer's computer (Linux, Node 26). GitHub itself, Windows and Node 22 and 24 are UNVERIFIED until the first push; the badge shows nothing before that.
+> Note: `dogfood` checks the demo with `--no-secrets`, because its tracked env files and its fake secret are findings on purpose. A second step scans all other tracked files.
 
 ### [ ] T8.2 Release workflow (GitHub Release only)
 - **Files:** `.github/workflows/release.yml`, `CHANGELOG.md`, `test/version.test.ts`.
