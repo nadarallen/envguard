@@ -39,3 +39,18 @@ export function fakeSecretForPattern(id: string): string {
 			throw new Error(`Unknown pattern id: ${id}`);
 	}
 }
+
+/**
+ * A random-looking string with a known entropy: the characters of the alphabet
+ * in a fixed mixed order. Truly random samples fall under the limit now and then.
+ */
+export function fakeToken(kind: "base64" | "hex", length: number): string {
+	const alphabet =
+		kind === "hex"
+			? "0123456789abcdef"
+			: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	return Array.from(
+		{ length },
+		(_, i) => alphabet[(i * 37 + 11) % alphabet.length],
+	).join("");
+}

@@ -1,11 +1,10 @@
-import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
 	isPlaceholder,
 	matchKnownPattern,
 	PATTERNS,
 } from "../../src/secrets/patterns.ts";
-import { fakeSecretForPattern } from "../helpers/fake-secrets.ts";
+import { fakeSecretForPattern, fakeToken } from "../helpers/fake-secrets.ts";
 
 describe("patterns", () => {
 	it.each(PATTERNS)("every pattern matches its fake sample: $id", (pattern) => {
@@ -27,9 +26,7 @@ describe("patterns", () => {
 		expect(isPlaceholder("your-api-key")).toBe(true);
 		expect(isPlaceholder(["$", "{VAR}"].join(""))).toBe(true);
 		expect(isPlaceholder("xxxx")).toBe(true);
-		expect(isPlaceholder(crypto.randomBytes(24).toString("base64"))).toBe(
-			false,
-		);
+		expect(isPlaceholder(fakeToken("base64", 32))).toBe(false);
 	});
 
 	it("all pattern regexes run in linear time on 64 KiB input", () => {

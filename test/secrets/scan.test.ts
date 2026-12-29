@@ -1,7 +1,6 @@
-import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { checkSkippable, scanText } from "../../src/secrets/scan.ts";
-import { fakeSecretForPattern } from "../helpers/fake-secrets.ts";
+import { fakeSecretForPattern, fakeToken } from "../helpers/fake-secrets.ts";
 
 describe("scan", () => {
 	it("flags a known pattern in an example file as EG023", () => {
@@ -19,7 +18,7 @@ describe("scan", () => {
 	});
 
 	it("flags a high-entropy value in an example file as EG023", () => {
-		const secret = crypto.randomBytes(24).toString("base64");
+		const secret = fakeToken("base64", 32);
 		const diags = scanText(`API_SECRET=${secret}\n`, {
 			file: ".env.example",
 			mode: "example",
