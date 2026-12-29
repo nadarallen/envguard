@@ -4,12 +4,14 @@ import {
 	CHECK_HELP,
 	GENERAL_HELP,
 	GENERATE_HELP,
+	HOOK_HELP,
 	INIT_HELP,
 	parseArgs,
 	SCAN_HELP,
 } from "./args.ts";
 import { runCheck } from "./commands/check.ts";
 import { runGenerate } from "./commands/generate.ts";
+import { runHook } from "./commands/hook.ts";
 import { runInit } from "./commands/init.ts";
 import { runScan } from "./commands/scan.ts";
 import type { Io } from "./io.ts";
@@ -31,7 +33,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
 							? GENERATE_HELP
 							: parsed.command === "init"
 								? INIT_HELP
-								: GENERAL_HELP,
+								: parsed.command === "hook"
+									? HOOK_HELP
+									: GENERAL_HELP,
 			);
 			return 0;
 		case "error":
@@ -45,5 +49,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
 			return runGenerate(parsed.options, io);
 		case "init":
 			return runInit(parsed.options, io);
+		case "hook":
+			return runHook(parsed.options, io);
 	}
 }

@@ -48,6 +48,15 @@ export function createMemoryIo(options: MemoryIoOptions = {}): MemoryIo {
 		async writeFile(p: string, s: string): Promise<void> {
 			files.set(p, s);
 		},
+		async fileKind(p: string): Promise<"missing" | "file" | "other"> {
+			return files.has(p) ? "file" : "missing";
+		},
+		async writeExecutable(p: string, s: string): Promise<void> {
+			files.set(p, s);
+		},
+		async removeFile(p: string): Promise<void> {
+			files.delete(p);
+		},
 		git: {
 			async isRepo(): Promise<boolean> {
 				return isRepo;

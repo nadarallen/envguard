@@ -373,7 +373,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M7 — Hook and GitHub Action (4 h) — FR-19, FR-20
 
-### [ ] T7.1 `hook install|uninstall` and pre-commit framework
+### [x] T7.1 `hook install|uninstall` and pre-commit framework
 - **Files:** `src/cli/commands/hook.ts`, `.pre-commit-hooks.yaml`, `test/cli/hook.test.ts`.
 - **Behaviour:** ARCHITECTURE §4.5; hooks dir via `git rev-parse --git-path hooks` (respects `core.hooksPath`); file mode 0755 (skip chmod assertion on Windows).
 - **Tests:**
@@ -386,6 +386,10 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Edge cases:** not a git repo → exit 2.
 - **Acceptance:** `npx vitest run test/cli/hook.test.ts`
 - **DoD:** standard DoD.
+
+> Note: The command inside the hook is a parameter of `renderHook`, not the environment variable `ENVGUARD_BIN`: a variable would let the surroundings decide what an installed hook runs. Only the tests pass another command.
+> Note: A hook that carries the marker but was changed by hand is kept unless `--force` is given, for `install` and `uninstall`. A foreign hook, a symbolic link or a folder is never removed.
+> Note: `package.json` gets a `prepare` script (`npm run build`). The pre-commit framework installs from a clone of this repository, which has no `dist/`.
 
 ### [ ] T7.2 Composite GitHub Action
 - **Files:** `action.yml`, `.github/workflows/action-selftest.yml`, `examples/demo/{env.schema.json,.env.example,.env.ci}`.

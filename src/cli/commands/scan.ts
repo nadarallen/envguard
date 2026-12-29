@@ -147,6 +147,15 @@ export async function runScan(
 	const sorted = sortDiagnostics(diagnostics);
 	const summary = summarize(sorted);
 	emitReport(sorted, opts.format, io);
+	if (
+		opts.staged &&
+		opts.format === "text" &&
+		sorted.some((d) => d.code !== "EG022")
+	) {
+		io.stderr(
+			"If a finding is a false alarm, end that line with the comment '# envguard-allow' and stage it again.\n",
+		);
+	}
 
 	if (hadIoError) {
 		return 2;

@@ -1,5 +1,6 @@
 import type { CheckOptions } from "./commands/check.ts";
 import type { GenerateOptions } from "./commands/generate.ts";
+import type { HookOptions } from "./commands/hook.ts";
 import type { InitOptions } from "./commands/init.ts";
 import type { ScanCommandOptions } from "./commands/scan.ts";
 
@@ -10,6 +11,7 @@ export type ParsedCommand =
 	| { kind: "scan"; options: ScanCommandOptions }
 	| { kind: "generate"; options: GenerateOptions }
 	| { kind: "init"; options: InitOptions }
+	| { kind: "hook"; options: HookOptions }
 	| { kind: "error"; message: string };
 
 const VALID_FORMATS = new Set(["text", "json", "github"]);
@@ -487,6 +489,72 @@ function parseInitArgs(argv: readonly string[]): ParsedCommand {
 	};
 }
 
+const HOOK_USAGE = "Usage: envguard hook install|uninstall [--force]";
+
+function parseHookArgs(argv: readonly string[]): ParsedCommand {
+	let action: HookOptions["action"] | undefined;
+	let force = false;
+
+	for (const arg of argv) {
+		if (arg === "--help" || arg === "-h") {
+			return { kind: "help", command: "hook" };
+		}
+		if (arg === "--force") {
+			force = true;
+		} else if (arg.startsWith("-")) {
+			return usageError(
+				`error: unknown option '${arg}'`,
+				HOOK_USAGE,
+				"envguard hook --help",
+			);
+		} else if (
+			action === undefined &&
+			(arg === "install" || arg === "uninstall")
+		) {
+			action = arg;
+		} else {
+			return usageError(
+				`error: unexpected argument '${arg}'`,
+				HOOK_USAGE,
+				"envguard hook --help",
+			);
+		}
+	}
+
+	if (action === undefined) {
+		return usageError(
+			"error: say what to do with the hook: install or uninstall",
+			HOOK_USAGE,
+			"envguard hook --help",
+		);
+	}
+	return { kind: "hook", options: { action, force } };
+}
+
+export const HOOK_HELP = `envguard hook - scan staged files for secrets before every commit
+
+Usage:
+  envguard hook install [--force]
+  envguard hook uninstall [--force]
+
+Options:
+  --force                install: replace a hook that envguard did not write
+                         uninstall: also remove envguard's hook if it was changed
+  --help                 Show this help message
+
+The hook runs 'npx --no-install envguard scan --staged', so envguard must be
+installed in the project. It is written to the folder that git uses for hooks,
+which core.hooksPath can change.
+
+Examples:
+  envguard hook install
+  envguard hook uninstall
+
+Exit codes:
+  0  Hook installed or removed, or nothing to remove
+  2  Usage error, not a git repository, or a hook that envguard did not write
+`;
+
 export const INIT_HELP = `envguard init - create a starter schema from an existing .env.example
 
 Usage:
@@ -531,6 +599,9 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
 	}
 	if (first === "init") {
 		return parseInitArgs(argv.slice(1));
+	}
+	if (first === "hook") {
+		return parseHookArgs(argv.slice(1));
 	}
 
 	return usageError(

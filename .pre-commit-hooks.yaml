@@ -1,0 +1,7 @@
+- id: envguard-scan
+  name: envguard scan
+  description: Find secrets in staged files before they are committed.
+  entry: envguard scan
+  language: node
+  types: [text]
+  pass_filenames: true
