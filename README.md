@@ -2,46 +2,70 @@
 
 [![CI](https://github.com/nadarallen/envguard/actions/workflows/ci.yml/badge.svg)](https://github.com/nadarallen/envguard/actions/workflows/ci.yml)
 
-> Validate `.env` files against a typed schema, catch drift and leaked secrets, and get typed accessors — with zero runtime dependencies.
+**Find broken configuration and leaked secrets in `.env` files before they reach production.**
 
-**Status: architecture/planning — implementation in progress**
+You describe your environment variables once. envguard then checks your `.env` file, keeps `.env.example` up to date, stops secrets from being committed, and gives your code typed values. It has no runtime dependencies and never uses the network.
 
-Nothing below is released yet. Usage sections are marked **planned** and describe the target behaviour defined in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+![The output of envguard check: four errors and three warnings, each with its line, rule code, variable and reason](docs/images/check-text.png)
 
-## The problem
+Three commands to start, once envguard is [installed](#installation):
 
-Environment variables are the most common way to configure an application, and the least checked:
+```sh
+npx envguard init           # draft a schema from your .env.example
+npx envguard check          # find what is wrong
+npx envguard hook install   # scan every commit for secrets
+```
 
-- A deploy fails at 3 a.m. because `DATABASE_URL` was missing or `PORT` was `"80a"`.
-- `.env.example` slowly drifts from what the code actually reads, so new contributors copy a broken template.
-- A real API key ends up in `.env.example` or a committed `.env`, and is now in git history forever.
-- Every project re-writes the same `process.env.X ?? throw` boilerplate with no types.
+Status: v0.1.0, not released yet
 
-Existing tools each solve one slice (see [prior art](#prior-art)). envguard puts all of them behind **one schema** that is used by the CLI in CI and by the library at runtime.
+## Contents
 
-## Who it's for
+[What it does](#what-it-does) · [Installation](#installation) · [Schema](#schema) · [Commands](#commands) · [Library](#library) · [Pre-commit hook](#pre-commit-hook) · [GitHub Action](#github-action) · [Exit codes](#exit-codes) · [Rules](#rules) · [Security](#security) · [Limits](#limits) · [Development](#development)
 
-- Node.js / TypeScript developers who keep config in `.env` files.
-- Teams that want a CI gate (GitHub Action or pre-commit hook) on configuration, not just code.
-- Anyone who wants typed `env.PORT: number` instead of `process.env.PORT: string | undefined`.
+## What it does
 
-## Planned features (MVP)
-
-| Area | What it does |
+| Problem | What envguard does |
 |---|---|
-| Schema | Define variables once in `env.schema.ts` (type-safe builders) or `env.schema.json`. |
-| Validation | Missing and extra variables, empty values, duplicate keys, wrong types and formats: `string`, `int`, `number`, `boolean`, `url`, `port`, `email`, `enum`, `json`, regex patterns, min/max. |
-| Drift | Compares schema ↔ `.env.example` ↔ `.env` (or the real `process.env` in CI) and reports keys missing from any side. |
-| Secrets | Flags likely real secrets by known key prefixes (AWS, GitHub, Stripe, Slack, Google, OpenAI, Anthropic, private keys…) and by Shannon entropy; warns when a `.env` file is tracked by git. Values are always redacted in output. |
-| Typed access | `createEnv(schema)` returns a fully typed, validated, frozen object. `envguard generate` writes a self-contained typed `env.ts` for JSON-schema users. |
-| CI | A GitHub Action that annotates the exact file and line, plus a git pre-commit hook (`envguard hook install` or the `pre-commit` framework). |
-| Output | Human text, JSON, and GitHub annotation formats; stable rule codes (`EG001`…); exit codes `0/1/2`. |
+| A deployment fails because `DATABASE_URL` is missing or `PORT` is `80a` | Checks every variable for presence, type, format and limits |
+| `.env.example` no longer matches the code | Compares the schema, `.env.example` and `.env` with each other |
+| A real key ends up in git | Finds known key formats and random-looking values, in files or in what is staged for commit |
+| `process.env.PORT` is `string \| undefined` everywhere | Gives you a typed, validated, frozen object |
 
-Stretch goals (variable expansion, monorepo mode, `.d.ts` output, SARIF, editor JSON Schema, more secret providers) are listed in [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
+It is for Node.js and TypeScript projects that keep their configuration in `.env` files or in the environment of a CI job or container.
 
-## Planned usage
+To see it work, open the [demo project](examples/demo/README.md). Its configuration is broken on purpose.
 
-### Schema (planned)
+## Installation
+
+You need Node.js 22.12 or newer. Schemas in TypeScript need 22.18 or newer.
+
+**Today, from a clone.** Build the package:
+
+```sh
+git clone https://github.com/nadarallen/envguard.git
+cd envguard
+npm ci --ignore-scripts
+npm run build
+npm pack
+```
+
+Then install the file in your own project:
+
+```sh
+npm install --save-dev /path/to/envguard/envguard-0.1.0.tgz
+```
+
+**After the release (planned).** The same file will be attached to the GitHub release:
+
+```sh
+npm install --save-dev https://github.com/nadarallen/envguard/releases/download/v0.1.0/envguard-0.1.0.tgz
+```
+
+If you use `createEnv` in production code, install it with `--save` instead of `--save-dev`. envguard is not on the npm registry.
+
+## Schema
+
+`envguard init` writes a first draft from your `.env.example`. You can also write the schema yourself:
 
 ```ts
 // env.schema.ts
@@ -49,65 +73,207 @@ import { defineSchema, e } from "envguard";
 
 export default defineSchema({
   NODE_ENV: e.enum(["development", "test", "production"]).default("development"),
-  PORT: e.port().default(3000),
+  PORT: e.port().default(3000).description("HTTP port"),
   DATABASE_URL: e.url({ protocols: ["postgres", "postgresql"] }).secret(),
-  STRIPE_SECRET_KEY: e.string().secret().optional(),
-  FEATURE_FLAGS: e.json().optional(),
+  SESSION_SECRET: e.string().min(16).secret(),
+  SUPPORT_EMAIL: e.email().optional(),
 });
 ```
 
-Or the equivalent JSON (planned):
+The same in JSON, for projects without TypeScript:
 
 ```json
 {
   "vars": {
-    "PORT": { "type": "port", "default": 3000 },
-    "DATABASE_URL": { "type": "url", "protocols": ["postgres", "postgresql"], "secret": true }
+    "NODE_ENV": { "type": "enum", "values": ["development", "test", "production"], "default": "development" },
+    "PORT": { "type": "port", "default": 3000, "description": "HTTP port" },
+    "DATABASE_URL": { "type": "url", "protocols": ["postgres", "postgresql"], "secret": true },
+    "SESSION_SECRET": { "type": "string", "min": 16, "secret": true },
+    "SUPPORT_EMAIL": { "type": "email", "optional": true }
   }
 }
 ```
 
-### CLI (planned)
+| Type | Accepts |
+|---|---|
+| `string` | Any text |
+| `int`, `number` | Whole numbers; decimal numbers, also `1e3` |
+| `boolean` | `true`, `false`, `1`, `0`, `yes`, `no` in any case |
+| `port` | 1 to 65535 |
+| `url` | An absolute URL, with `protocols` only those |
+| `email` | An email address |
+| `enum` | One of the listed words |
+| `json` | Valid JSON |
+
+Add `optional`, `default`, `secret`, `description`, `pattern`, `min` and `max` as needed. `min` and `max` limit the value of a number and the length of a text. A variable is required unless it is optional or has a default. The value of a `secret` variable is never printed.
+
+Without `--schema`, envguard takes the first of these files in the current folder: `env.schema.ts`, `.mts`, `.mjs`, `.js`, `.json`.
+
+## Commands
+
+`envguard <command> --help` lists the options with examples.
+
+### `envguard check`
+
+Validates `.env` against the schema, compares it with `.env.example`, and looks for secrets.
 
 ```sh
-envguard check                      # validate .env against the schema, plus drift and secret checks
-envguard check --from-process       # validate the real process environment (CI / container)
-envguard check --format github      # GitHub annotations
-envguard scan --staged              # secret scan of staged files (used by the pre-commit hook)
-envguard generate --out src/env.ts  # write a typed accessor
-envguard init                       # draft a schema from an existing .env.example
-envguard hook install               # install the git pre-commit hook
+envguard check
+envguard check --env .env.staging --strict
+envguard check --from-process --format json
 ```
 
-### Library (planned)
+| Option | Meaning |
+|---|---|
+| `--schema <path>` | Schema file. Default: found by itself |
+| `--env <path>` | File to validate. Default: `.env` |
+| `--example <path>` | Example file. Default: `.env.example` |
+| `--from-process` | Validate the real environment instead of a file, for CI and containers |
+| `--strict` | A variable that is not in the schema is an error, not a warning |
+| `--no-drift`, `--no-secrets` | Skip the comparison or the secret scan |
+| `--format text\|json\|github` | Report for people, programs or GitHub annotations |
+| `--max-warnings <n>` | Fail when there are more warnings than this |
+| `--quiet` | Hide notices and warnings in the text report |
+
+### `envguard scan`
+
+Looks for secrets only, and needs no schema.
+
+```sh
+envguard scan .env.example config.ts
+envguard scan --staged
+```
+
+If a finding is a false alarm, end the line with the comment `# envguard-allow`.
+
+### `envguard generate`
+
+Writes a typed accessor that works without envguard at runtime. `--check` fails when the file is out of date, which is useful in CI.
+
+```sh
+envguard generate --out src/env.ts
+envguard generate --out src/env.ts --check
+```
+
+Your code then uses `import { env } from "./env.ts"`.
+
+### `envguard init`
+
+Drafts a schema from `.env.example`. It guesses the types and marks names that look secret. It keeps an existing schema unless you add `--force`.
+
+```sh
+envguard init
+envguard init --format json --out env.schema.json
+```
+
+## Library
+
+`createEnv` validates the environment when your program starts:
 
 ```ts
 import { createEnv } from "envguard";
 import schema from "./env.schema.ts";
 
-export const env = createEnv(schema); // throws one readable error listing every problem
-env.PORT;          // number
-env.DATABASE_URL;  // string
+export const env = createEnv(schema);
+
+env.PORT; // number
+env.SUPPORT_EMAIL; // string | undefined
 ```
 
-### GitHub Action (planned)
+If anything is wrong, it throws one `EnvValidationError` that lists every problem. It reads `process.env`. To check something else, pass `createEnv(schema, { source: myValues })`. It does not load `.env` files. Node.js does that with `node --env-file=.env app.ts`.
+
+## Pre-commit hook
+
+`envguard hook install` scans the staged files before every commit and stops the commit if it finds a secret or a `.env` file:
+
+![A commit stopped by the hook, because .env.example holds a value that looks like a secret](docs/images/precommit-block.png)
+
+- envguard must be installed in the project, because the hook runs that copy.
+- A hook that envguard did not write is left alone unless you add `--force`.
+- `envguard hook uninstall` removes it.
+
+For the [pre-commit framework](https://pre-commit.com), after the release (planned):
 
 ```yaml
-- uses: nadarallen/envguard@v0
-  with:
-    schema: env.schema.ts
-    example: .env.example
+repos:
+  - repo: https://github.com/nadarallen/envguard
+    rev: v0.1.0
+    hooks:
+      - id: envguard-scan
 ```
 
-## Installation (planned)
+## GitHub Action
 
-The first releases are published as **GitHub Releases** with an `npm pack` tarball attached. npm registry publishing is a later, manual step.
+The Action marks each problem at its line in the pull request. It becomes available with the release (planned).
 
-```sh
-npm install --save-dev https://github.com/nadarallen/envguard/releases/download/v0.1.0/envguard-0.1.0.tgz
+```yaml
+jobs:
+  env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nadarallen/envguard@v0
+        with:
+          from-process: "true"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
 ```
 
-Requires Node.js 22.12 or newer. `.ts` schema files load natively on Node 22.18+; on older 22.x use `env.schema.mjs` or `env.schema.json`.
+| Input | Default | Meaning |
+|---|---|---|
+| `schema` | found by itself | Schema file |
+| `env-file` | `.env` | File to validate |
+| `example` | `.env.example` | Example file |
+| `from-process` | `false` | Validate the variables of the job instead of a file |
+| `strict` | `false` | Variables outside the schema are errors |
+| `scan` | `true` | Also scan every tracked `.env*` file for secrets |
+| `working-directory` | `.` | Folder to run in |
+
+A `.env` file is normally not in git, so a job has none. Use `from-process`, or create the file in an earlier step.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | No errors. Warnings are allowed unless `--max-warnings` is exceeded |
+| `1` | Errors found, too many warnings, or an out-of-date file with `generate --check` |
+| `2` | Wrong usage, or a schema that is missing or invalid |
+
+## Rules
+
+| Code | Level | Meaning |
+|---|---|---|
+| EG001 | error | A required variable is missing |
+| EG002 | warning, error with `--strict` | A variable is not in the schema |
+| EG003 | error | A value has the wrong type or format |
+| EG004 | error | A required variable is empty |
+| EG005 | warning | A variable is defined twice |
+| EG006 | error | A line cannot be read |
+| EG010 | warning | A variable of the schema is missing from the example file |
+| EG011 | warning | The example file has a variable that the schema does not know |
+| EG012 | warning | `.env` has a variable that the example file does not mention |
+| EG020 | error | A value has the format of a known key, for example from AWS, GitHub or Stripe |
+| EG021 | warning | A value looks random, like a secret |
+| EG022 | error | A `.env` file is tracked by git |
+| EG023 | error | The example file holds a value that looks like a real secret |
+
+## Security
+
+- **Values stay private.** Secret variables and secret findings are never printed. Other wrong values are shown up to 40 characters, so mark sensitive variables as `secret`.
+- **A TypeScript or JavaScript schema is code.** envguard runs it, as your project would. Do not run `check` on a schema you do not trust. JSON schemas are only read.
+- **No network and no telemetry.** The only program that envguard itself starts is `git`.
+- **A finding means the secret needs to be replaced.** Removing it from the file does not remove it from git history.
+
+## Limits
+
+- Secret detection uses known key formats and randomness. It can miss a secret, above all a short one, and it can report a harmless value. A random value of 32 letters and digits can already be below the limit.
+- `${OTHER}` in a `.env` file is not expanded.
+- Every tracked `.env*` file except example files gives EG022, also a harmless `.env.ci`.
+- Only `envguard hook install` and `scan --staged` report a committed `.env` file as such. The hook of the pre-commit framework and `scan <files>` look for secret values only.
+- The package is for ES modules only.
+
+Planned for later: variable expansion, several environments and monorepos in one run, SARIF reports, a `--fix` option, an editor schema for `env.schema.json`, your own secret patterns, and the npm registry. The full list is in the [requirements](docs/REQUIREMENTS.md).
 
 ## Prior art
 
@@ -118,12 +284,23 @@ Requires Node.js 22.12 or newer. `.ts` schema files load natively on Node 22.18+
 | [dotenv-safe](https://github.com/rolodato/dotenv-safe) | Fails if keys in `.env.example` are missing. | Presence only — no types, formats, extras or secrets. |
 | gitleaks / detect-secrets | General-purpose secret scanners. | Not schema-aware; envguard focuses on env files and knows which keys are meant to be secret. |
 
-## Documentation
+## Development
+
+```sh
+npm ci --ignore-scripts
+npm run check      # lint, types and tests
+npm run coverage   # tests with coverage, at least 85 % of the lines
+npm run build      # writes dist/
+node src/cli.ts check --help   # runs the CLI from source
+```
+
+CI is set up for Linux with Node.js 22, 24 and 26, and for Windows with Node.js 24.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Implementation plan](docs/plans/IMPLEMENTATION_PLAN.md)
 - [Decision records](docs/decisions/)
+- [Changelog](CHANGELOG.md)
 
 ## License
 

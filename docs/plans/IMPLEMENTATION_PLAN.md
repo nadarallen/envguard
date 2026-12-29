@@ -447,12 +447,13 @@ No hosting target is needed: envguard has no server component. GitHub Actions is
 > Note: The demo showed that the CLI preferred `env.schema.json` when both schemas exist. It now follows the order of FR-05.
 > Note: `check-text.png` and `precommit-block.png` are pictures of real runs. `github-annotations.png` needs a real pull request on GitHub, so it is missing and this box stays open.
 
-### [ ] T9.2 README update for v0.1.0
+### [x] T9.2 README update for v0.1.0
 - **Files:** `README.md`, `CHANGELOG.md`.
 - **Behaviour:** replace "planned" labels with real usage for shipped features; embed the screenshots; keep remaining stretch items marked planned; status line → `Status: v0.1.0 — MVP released`; CI badge; install-from-release instructions.
 - **Tests:** none beyond `npm run check`; manual: every command in README run once and matches.
 - **Acceptance:** `npm run check` and manual README walkthrough.
 - **DoD:** README contains no claim about an unshipped feature without "planned".
+> Note: The status line says `v0.1.0, not released yet`, because the release needs the owner's approval. Change it, and remove "planned" from the release, the Action and the pre-commit framework, in the release commit.
 
 ---
 

@@ -16,6 +16,7 @@ The first version.
 
 ### Known limits
 
+- `scan <files>` and the hook of the pre-commit framework look for secret values only. `scan --staged` also reports a staged `.env` file as such.
 - No variable expansion (`${OTHER}`) in `.env` files.
 - Secret detection uses known key formats and randomness. It can miss a secret and it can report a harmless value.
 - `.ts` schemas need Node.js 22.18 or newer. On 22.12 to 22.17 use a `.json` or `.mjs` schema.
