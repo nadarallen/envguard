@@ -143,7 +143,10 @@ describe("schema builders", () => {
 		["number at max", e.number().min(0.5).max(1.5).default(1.5)],
 		["port at min", e.port().min(80).max(443).default(80)],
 		["port at max", e.port().min(80).max(443).default(443)],
-		["url with pattern", e.url().pattern("^https://").default("https://a.co")],
+		[
+			"url with pattern",
+			e.url().pattern("^https://.*").default("https://a.co"),
+		],
 		["email with min/max", e.email().min(6).max(20).default("a@b.co")],
 	])("defineSchema accepts valid default (%s)", (_label, builder) => {
 		expect(() => defineSchema({ KEY: builder })).not.toThrow();
@@ -162,12 +165,12 @@ describe("schema builders", () => {
 				.default("123"),
 		],
 		// biome-ignore lint/suspicious/noExplicitAny: testing runtime validation
-		["int non-number", e.int().default("1" as any)],
+		["int non-number", e.int().default(true as any)],
 		["int float", e.int().default(1.5)],
 		["int below min", e.int().min(5).default(4)],
 		["int above max", e.int().max(5).default(6)],
 		// biome-ignore lint/suspicious/noExplicitAny: testing runtime validation
-		["number non-number", e.number().default("1" as any)],
+		["number non-number", e.number().default(true as any)],
 		["number NaN", e.number().default(Number.NaN)],
 		["number Infinity", e.number().default(Number.POSITIVE_INFINITY)],
 		["number below min", e.number().min(1.5).default(1.4)],
@@ -175,7 +178,7 @@ describe("schema builders", () => {
 		// biome-ignore lint/suspicious/noExplicitAny: testing runtime validation
 		["boolean non-boolean", e.boolean().default("true" as any)],
 		// biome-ignore lint/suspicious/noExplicitAny: testing runtime validation
-		["port non-number", e.port().default("3000" as any)],
+		["port non-number", e.port().default(true as any)],
 		["port float", e.port().default(3000.5)],
 		["port 0", e.port().default(0)],
 		["port 65536", e.port().default(65536)],

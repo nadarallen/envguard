@@ -1,3 +1,4 @@
+import { coerce } from "../validate/formats.ts";
 import {
 	IDENTIFIER_RE,
 	type JsonValue,
@@ -22,7 +23,6 @@ export const VAR_TYPES = new Set<VarType>([
 export const PATTERN_TYPES = new Set<VarType>(["string", "url", "email"]);
 export const LENGTH_TYPES = new Set<VarType>(["string", "url", "email"]);
 export const NO_RANGE_TYPES = new Set<VarType>(["boolean", "enum", "json"]);
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const COMPILED_TOP_KEYS = new Set(["vars", "options"]);
 const COMPILED_OPT_KEYS = new Set(["strict"]);
@@ -159,35 +159,6 @@ export function cloneJsonValue(
 	throw new SchemaError(`Invalid JSON default of type "${typeof value}"`);
 }
 
-function assertRange(
-	num: number,
-	spec: VarSpec,
-	failDefault: (reason: string) => never,
-): void {
-	if (spec.min !== undefined && num < spec.min) {
-		failDefault(`must be >= ${spec.min}`);
-	}
-	if (spec.max !== undefined && num > spec.max) {
-		failDefault(`must be <= ${spec.max}`);
-	}
-}
-
-function assertStringConstraints(
-	str: string,
-	spec: VarSpec,
-	failDefault: (reason: string) => never,
-): void {
-	if (spec.min !== undefined && str.length < spec.min) {
-		failDefault(`length must be >= ${spec.min}`);
-	}
-	if (spec.max !== undefined && str.length > spec.max) {
-		failDefault(`length must be <= ${spec.max}`);
-	}
-	if (spec.pattern !== undefined && !new RegExp(spec.pattern).test(str)) {
-		failDefault("does not match pattern");
-	}
-}
-
 export function assertDefault(key: string, spec: VarSpec, path?: string): void {
 	const val = spec.default;
 	if (val === undefined) return;
@@ -201,83 +172,36 @@ export function assertDefault(key: string, spec: VarSpec, path?: string): void {
 	};
 
 	switch (spec.type) {
-		case "string": {
-			if (typeof val !== "string") failDefault("expected string");
-			assertStringConstraints(val as string, spec, failDefault);
+		case "string":
+		case "url":
+		case "email":
+		case "enum": {
+			if (typeof val !== "string") {
+				failDefault(`expected ${spec.type} string`);
+			}
+			const res = coerce(spec, val as string);
+			if (!res.ok) failDefault(res.reason);
 			break;
 		}
-		case "int": {
-			if (typeof val === "string") {
-				failDefault(`expected integer (write ${val} without quotes)`);
+		case "int":
+		case "number":
+		case "port": {
+			if (typeof val !== "number" && typeof val !== "string") {
+				failDefault(`expected ${spec.type}`);
 			}
-			if (typeof val !== "number" || !Number.isInteger(val)) {
-				failDefault("expected integer");
+			if (typeof val === "number" && !Number.isFinite(val)) {
+				failDefault("expected a finite number");
 			}
-			assertRange(val as number, spec, failDefault);
-			break;
-		}
-		case "number": {
-			if (typeof val === "string") {
-				failDefault(`expected finite number (write ${val} without quotes)`);
+			const raw = typeof val === "string" ? val : String(val);
+			const res = coerce(spec, raw);
+			if (!res.ok) failDefault(res.reason);
+			if (typeof val === "string" && res.ok) {
+				spec.default = res.value as JsonValue;
 			}
-			if (typeof val !== "number" || !Number.isFinite(val)) {
-				failDefault("expected finite number");
-			}
-			assertRange(val as number, spec, failDefault);
 			break;
 		}
 		case "boolean": {
-			if (typeof val === "string") {
-				failDefault(`expected boolean (write ${val} without quotes)`);
-			}
 			if (typeof val !== "boolean") failDefault("expected boolean");
-			break;
-		}
-		case "port": {
-			if (typeof val === "string") {
-				failDefault(`expected port (write ${val} without quotes)`);
-			}
-			if (
-				typeof val !== "number" ||
-				!Number.isInteger(val) ||
-				val < 1 ||
-				val > 65535
-			) {
-				failDefault("expected port (1-65535)");
-			}
-			assertRange(val as number, spec, failDefault);
-			break;
-		}
-		case "url": {
-			if (typeof val !== "string") failDefault("expected URL string");
-			const str = val as string;
-			let parsed: URL;
-			try {
-				parsed = new URL(str);
-			} catch {
-				failDefault("invalid URL");
-				return;
-			}
-			if (spec.protocols !== undefined) {
-				const proto = parsed.protocol.replace(/:$/, "").toLowerCase();
-				if (!spec.protocols.includes(proto)) {
-					failDefault(`protocol "${proto}" not allowed`);
-				}
-			}
-			assertStringConstraints(str, spec, failDefault);
-			break;
-		}
-		case "email": {
-			if (typeof val !== "string" || !EMAIL_RE.test(val)) {
-				failDefault("invalid email");
-			}
-			assertStringConstraints(val as string, spec, failDefault);
-			break;
-		}
-		case "enum": {
-			if (typeof val !== "string" || !spec.values?.includes(val)) {
-				failDefault("value not in enum");
-			}
 			break;
 		}
 		case "json": {

@@ -1,3 +1,4 @@
+import { preview } from "../report/redact.ts";
 import type { VarSpec } from "../schema/model.ts";
 
 export type CoerceResult =
@@ -16,11 +17,6 @@ function getPattern(source: string): RegExp {
 		patternCache.set(source, re);
 	}
 	return re;
-}
-
-function preview(raw: string): string {
-	const clipped = raw.length > 40 ? `${raw.slice(0, 37)}...` : raw;
-	return JSON.stringify(clipped);
 }
 
 function fail(spec: VarSpec, message: string, raw?: string): CoerceResult {
