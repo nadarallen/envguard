@@ -1,0 +1,42 @@
+{
+	"name": "envguard",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.12"
+	},
+	"bin": {
+		"envguard": "dist/cli.js"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist",
+		"action.yml",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"format": "biome format --write .",
+		"test": "vitest run",
+		"coverage": "vitest run --coverage",
+		"check": "npm run lint && npm run typecheck && npm test"
+	},
+	"dependencies": {},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.12",
+		"@types/node": "^22.20.8",
+		"@vitest/coverage-v8": "^5.1.2",
+		"typescript": "~5.9.3",
+		"vitest": "^5.1.2"
+	}
+}

@@ -29,7 +29,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M0 — Scaffold and tooling (3 h)
 
-### [ ] T0.1 Project skeleton
+### [x] T0.1 Project skeleton
 - **Files:** `package.json`, `tsconfig.json`, `tsconfig.build.json`, `vitest.config.ts`, `biome.json`, `src/index.ts`, `src/cli.ts`, `test/smoke.test.ts`, `package-lock.json`.
 - **Behaviour:**
   - `package.json`: `"name": "envguard"`, `"type": "module"`, `"engines": {"node": ">=22.12"}`, `"bin": {"envguard": "dist/cli.js"}`, `"exports": {".": {"types": "./dist/index.d.ts", "import": "./dist/index.js"}}`, `"files": ["dist", "action.yml", "README.md", "LICENSE"]`, `"dependencies": {}`.
