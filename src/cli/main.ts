@@ -1,7 +1,14 @@
 import { VERSION } from "../index.ts";
 import { sanitizeText } from "../report/sanitize.ts";
-import { CHECK_HELP, GENERAL_HELP, parseArgs, SCAN_HELP } from "./args.ts";
+import {
+	CHECK_HELP,
+	GENERAL_HELP,
+	GENERATE_HELP,
+	parseArgs,
+	SCAN_HELP,
+} from "./args.ts";
 import { runCheck } from "./commands/check.ts";
+import { runGenerate } from "./commands/generate.ts";
 import { runScan } from "./commands/scan.ts";
 import type { Io } from "./io.ts";
 
@@ -18,7 +25,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
 					? CHECK_HELP
 					: parsed.command === "scan"
 						? SCAN_HELP
-						: GENERAL_HELP,
+						: parsed.command === "generate"
+							? GENERATE_HELP
+							: GENERAL_HELP,
 			);
 			return 0;
 		case "error":
@@ -28,5 +37,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
 			return runCheck(parsed.options, io);
 		case "scan":
 			return runScan(parsed.options, io);
+		case "generate":
+			return runGenerate(parsed.options, io);
 	}
 }

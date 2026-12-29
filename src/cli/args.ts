@@ -1,4 +1,5 @@
 import type { CheckOptions } from "./commands/check.ts";
+import type { GenerateOptions } from "./commands/generate.ts";
 import type { ScanCommandOptions } from "./commands/scan.ts";
 
 export type ParsedCommand =
@@ -6,6 +7,7 @@ export type ParsedCommand =
 	| { kind: "help"; command?: string }
 	| { kind: "check"; options: CheckOptions }
 	| { kind: "scan"; options: ScanCommandOptions }
+	| { kind: "generate"; options: GenerateOptions }
 	| { kind: "error"; message: string };
 
 const VALID_FORMATS = new Set(["text", "json", "github"]);
@@ -82,6 +84,27 @@ Exit codes:
   0  No secrets found
   1  Secret findings detected
   2  Usage error, unreadable file, or not a git repository
+`;
+
+export const GENERATE_HELP = `envguard generate - generate typed env accessors from a schema
+
+Usage:
+  envguard generate [--schema <path>] --out <path> [--check]
+
+Options:
+  --schema <path>        Path to schema file (default: auto-discover)
+  --out <path>           Output TypeScript file path (required)
+  --check                Exit 1 if the output file is missing or stale
+  --help                 Show this help message
+
+Examples:
+  envguard generate --out src/env.ts
+  envguard generate --schema env.schema.json --out src/env.ts --check
+
+Exit codes:
+  0  File written (or up-to-date with --check)
+  1  File is missing or stale (with --check)
+  2  Usage error, invalid/missing schema, or missing output directory
 `;
 
 function usageError(what: string, how: string, helpCmd: string): ParsedCommand {
@@ -294,6 +317,80 @@ function parseScanArgs(args: readonly string[]): ParsedCommand {
 	return { kind: "scan", options };
 }
 
+function parseGenerateArgs(args: readonly string[]): ParsedCommand {
+	let schema: string | undefined;
+	let out: string | undefined;
+	let check = false;
+
+	for (let i = 0; i < args.length; i++) {
+		const raw = args[i];
+		if (raw === undefined) continue;
+		if (raw === "--help" || raw === "-h") {
+			return { kind: "help", command: "generate" };
+		}
+		if (raw === "--check") {
+			check = true;
+			continue;
+		}
+
+		const eqIdx = raw.indexOf("=");
+		const flag = eqIdx === -1 ? raw : raw.slice(0, eqIdx);
+		const inlineVal = eqIdx === -1 ? undefined : raw.slice(eqIdx + 1);
+
+		const takeValue = (): string | null => {
+			if (inlineVal !== undefined) return inlineVal;
+			if (i + 1 >= args.length) return null;
+			i++;
+			return args[i] ?? null;
+		};
+
+		if (flag === "--schema") {
+			const val = takeValue();
+			if (val === null || val === "") {
+				return usageError(
+					"error: --schema requires a path",
+					"Usage: envguard generate [--schema <path>] --out <path> [--check]",
+					"envguard generate --help",
+				);
+			}
+			schema = val;
+			continue;
+		}
+
+		if (flag === "--out") {
+			const val = takeValue();
+			if (val === null || val === "") {
+				return usageError(
+					"error: --out requires a path",
+					"Usage: envguard generate [--schema <path>] --out <path> [--check]",
+					"envguard generate --help",
+				);
+			}
+			out = val;
+			continue;
+		}
+
+		return usageError(
+			`error: unknown option '${flag}'`,
+			"Usage: envguard generate [--schema <path>] --out <path> [--check]",
+			"envguard generate --help",
+		);
+	}
+
+	if (out === undefined) {
+		return usageError(
+			"error: --out is required",
+			"Usage: envguard generate [--schema <path>] --out <path> [--check]",
+			"envguard generate --help",
+		);
+	}
+
+	return {
+		kind: "generate",
+		options: { ...(schema !== undefined ? { schema } : {}), out, check },
+	};
+}
+
 export function parseArgs(argv: readonly string[]): ParsedCommand {
 	if (argv.length === 0) {
 		return { kind: "help" };
@@ -311,6 +408,9 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
 	}
 	if (first === "scan") {
 		return parseScanArgs(argv.slice(1));
+	}
+	if (first === "generate") {
+		return parseGenerateArgs(argv.slice(1));
 	}
 
 	return usageError(
