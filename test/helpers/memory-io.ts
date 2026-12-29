@@ -77,6 +77,9 @@ export function createMemoryIo(options: MemoryIoOptions = {}): MemoryIo {
 			async hooksDir(): Promise<string> {
 				return path.posix.join(cwd, ".git/hooks");
 			},
+			async hooksAreShared(): Promise<boolean> {
+				return false;
+			},
 		},
 	};
 }

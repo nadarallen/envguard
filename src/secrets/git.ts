@@ -19,8 +19,11 @@ export interface GitPort {
 	isRepo(): Promise<boolean>;
 	trackedFiles(glob: string[]): Promise<string[]>;
 	stagedFiles(): Promise<string[]>;
-	readStaged(filePath: string): Promise<string>;
+	/** The staged content, or null when it is too large to read. */
+	readStaged(filePath: string): Promise<string | null>;
 	hooksDir(): Promise<string>;
+	/** True when the hooks folder lies outside this repository (a shared `core.hooksPath`). */
+	hooksAreShared(): Promise<boolean>;
 }
 
 interface ExecGitOptions {
@@ -106,18 +109,29 @@ export function createGit(cwd: string): GitPort {
 
 		async stagedFiles(): Promise<string[]> {
 			const { stdout } = await execGit(
-				["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
+				[
+					"diff",
+					"--cached",
+					"--name-only",
+					// T: a tracked link that became a regular file is new content.
+					"--diff-filter=ACMRT",
+					// A submodule is a commit id, not a file with content.
+					"--ignore-submodules=all",
+					"-z",
+				],
 				{ cwd },
 			);
 			return splitNullSeparated(stdout);
 		},
 
-		async readStaged(filePath: string): Promise<string> {
-			const { stdout } = await execGit(["show", `:0:${filePath}`], {
-				cwd,
-				literalPathspecs: true,
-			});
-			return stdout;
+		async readStaged(filePath: string): Promise<string | null> {
+			const blob = `:0:${filePath}`;
+			const options = { cwd, literalPathspecs: true };
+			const size = await execGit(["cat-file", "-s", blob], options);
+			if (Number(size.stdout) > GIT_MAX_BUFFER) {
+				return null;
+			}
+			return (await execGit(["show", blob], options)).stdout;
 		},
 
 		async hooksDir(): Promise<string> {
@@ -125,6 +139,29 @@ export function createGit(cwd: string): GitPort {
 				cwd,
 			});
 			return path.resolve(cwd, stdout.trim());
+		},
+
+		async hooksAreShared(): Promise<boolean> {
+			try {
+				const { stdout } = await execGit(
+					[
+						"rev-parse",
+						"--path-format=absolute",
+						"--git-path",
+						"hooks",
+						"--git-common-dir",
+						"--show-toplevel",
+					],
+					{ cwd },
+				);
+				const [hooks = "", ...own] = stdout.trim().split(/\r?\n/);
+				return own.every((folder) => {
+					const rel = path.relative(folder, hooks);
+					return rel.split(path.sep)[0] === ".." || path.isAbsolute(rel);
+				});
+			} catch {
+				return false; // Only a hint depends on this, and old git versions lack the option.
+			}
 		},
 	};
 }

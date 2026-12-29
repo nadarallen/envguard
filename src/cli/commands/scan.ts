@@ -104,7 +104,7 @@ export async function runScan(
 				);
 			}
 			const content = await io.git.readStaged(filePath);
-			if (checkSkippable(content) !== null) {
+			if (content === null || checkSkippable(content) !== null) {
 				skippedCount++;
 				continue;
 			}

@@ -128,6 +128,52 @@ describe.skipIf(!hasGit || process.platform === "win32")(
 			expect(out).not.toContain(secret);
 		});
 
+		it("hands every input to the flag of the same meaning", async () => {
+			const { repo, run } = await demo();
+			const valid = await fs.readFile("examples/demo/.env.ci", "utf8");
+			await repo.writeFile("my app/.env.extra", `${valid}\nNOT_IN_SCHEMA=1\n`);
+			const extra = { INPUT_ENV_FILE: ".env.extra", INPUT_SCAN: "false" };
+			expect(run(extra).code).toBe(0);
+			expect(run({ ...extra, INPUT_STRICT: "true" }).code).toBe(1);
+
+			// The job's own environment lacks the variables that the file has.
+			const job = run({ INPUT_FROM_PROCESS: "true" });
+			expect(job.code).toBe(1);
+			expect(job.out).toContain("Missing required variable");
+
+			await repo.writeFile(
+				"my app/other.json",
+				JSON.stringify({ ONLY_HERE: { type: "string" } }),
+			);
+			const other = run({ INPUT_SCHEMA: "other.json" });
+			expect(other.out).toContain("ONLY_HERE");
+			expect(other.code).not.toBe(0);
+
+			await repo.writeFile("my app/.env.few", "ONLY_IN_EXAMPLE=1\n");
+			const drift = run({ INPUT_EXAMPLE: ".env.few" });
+			expect(drift.out).toContain("ONLY_IN_EXAMPLE");
+		});
+
+		it("fails when git cannot list the tracked files", async () => {
+			const { repo, run } = await demo();
+			await repo.git(["add", "."]);
+			await repo.writeFile(".git/index", "broken");
+			const broken = run();
+			expect(broken.code).toBe(2);
+			expect(broken.out).toContain("::error::envguard: git");
+
+			await repo.writeFile(".git/config", "[core\n");
+			expect(run().code).toBe(2);
+		});
+
+		it("warns outside a git checkout and still checks", async () => {
+			const { repo, run } = await demo();
+			await fs.rm(path.join(repo.dir, ".git"), { recursive: true });
+			const { code, out } = run();
+			expect(code).toBe(0);
+			expect(out).toContain("::warning::envguard: this folder is not a git");
+		});
+
 		it("refuses another word than true or false", async () => {
 			const { run } = await demo();
 			for (const name of ["FROM_PROCESS", "STRICT", "SCAN"]) {

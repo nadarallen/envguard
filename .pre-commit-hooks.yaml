@@ -1,3 +1,5 @@
+# Finds secrets in the staged files. A committed .env file as such is only reported by
+# `envguard hook install` and `envguard scan --staged`.
 - id: envguard-scan
   name: envguard scan
   description: Find secrets in staged files before they are committed.

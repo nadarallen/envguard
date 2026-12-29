@@ -61,10 +61,19 @@ runs:
         if is_true strict "$INPUT_STRICT"; then args+=(--strict); fi
         files=()
         if is_true scan "$INPUT_SCAN"; then
-          if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-            while IFS= read -r -d '' file; do files+=("$file"); done < <(git ls-files -z -- '.env*' '**/.env*')
-          else
+          # A scan that cannot list its files must fail: passing would look like "no secrets".
+          if problem=$(LC_ALL=C git rev-parse --is-inside-work-tree 2>&1 >/dev/null); then
+            list=$(mktemp)
+            if ! git ls-files -z -- '.env*' '**/.env*' >"$list"; then
+              echo "::error::envguard: git could not list the tracked .env files"; exit 2
+            fi
+            while IFS= read -r -d '' file; do files+=("$file"); done <"$list"
+            rm -f "$list"
+          elif [[ "$problem" == *"not a git repository"* ]]; then
             echo "::warning::envguard: this folder is not a git checkout, so no tracked .env files were scanned"
+          else
+            printf '%s\n' "$problem"
+            echo "::error::envguard: git refused to read this checkout, so the tracked .env files were not scanned"; exit 2
           fi
         fi
 

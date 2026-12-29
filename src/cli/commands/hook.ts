@@ -100,6 +100,12 @@ async function install(
 			? `Pre-commit hook is already installed: ${shown}\n`
 			: `Installed the pre-commit hook: ${shown}\nEvery commit is now scanned for secrets.\n`,
 	);
+	if (await io.git.hooksAreShared()) {
+		io.stdout(
+			"Note: core.hooksPath points outside this repository, so the hook runs in every repository that uses this folder.\n" +
+				"Commits fail in those that do not have envguard installed.\n",
+		);
+	}
 	return 0;
 }
 

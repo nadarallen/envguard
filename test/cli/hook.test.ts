@@ -179,6 +179,69 @@ describe.skipIf(!hasGit)("cli hook in a real repository", () => {
 		await expect(fs.stat(s.hookPath)).rejects.toThrow("ENOENT");
 	});
 
+	it("says so when the hooks folder is shared with other repositories", async () => {
+		const own = await session();
+		expect((await own.run("install")).out).not.toContain("core.hooksPath");
+		await own.repo.git(["config", "core.hooksPath", "tools/hooks"]);
+		expect((await own.run("install")).out).not.toContain("core.hooksPath");
+
+		const other = await session();
+		const shared = path.join(other.repo.dir, "shared-hooks");
+		await own.repo.git(["config", "core.hooksPath", shared]);
+		const { code, out } = await own.run("install");
+		expect(code).toBe(0);
+		expect(out).toContain("runs in every repository that uses this folder");
+	});
+
+	it("installed hook scans a file that replaces a tracked link", async () => {
+		const s = await session();
+		await s.repo.writeFile("target.txt", "x\n");
+		await fs.symlink("target.txt", path.join(s.repo.dir, "conf.env.example"));
+		await s.repo.git(["add", "."]);
+		await s.repo.git(["commit", "-m", "first"]);
+		await s.run("install", { command: SOURCE_CLI });
+
+		await fs.rm(path.join(s.repo.dir, "conf.env.example"));
+		await s.repo.writeFile(
+			"conf.env.example",
+			`API_KEY=${fakeSecretForPattern("github-pat")}\n`,
+		);
+		await s.repo.git(["add", "."]);
+		await expect(s.repo.git(["commit", "-m", "leak"])).rejects.toThrow("EG023");
+	});
+
+	it("installed hook lets submodules and very large files through", async () => {
+		const s = await session();
+		await s.run("install", { command: SOURCE_CLI });
+		await s.repo.writeFile("sub/a.txt", "x\n");
+		await s.repo.git(["init", "sub"]);
+		const identity = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
+		await s.repo.git(["-C", "sub", "add", "."]);
+		await s.repo.git(["-C", "sub", ...identity, "commit", "-m", "sub"]);
+		await s.repo.git(["add", "sub"]);
+		await s.repo.git(["commit", "-m", "add submodule"]);
+
+		await s.repo.writeFile("big.txt", "a\n".repeat(5_500_000));
+		await s.repo.writeFile("sub/a.txt", "y\n");
+		await s.repo.git(["-C", "sub", ...identity, "commit", "-am", "next"]);
+		await s.repo.git(["add", "."]);
+		await s.repo.git(["commit", "-m", "big file"]);
+		expect(await s.repo.git(["log", "--format=%s"])).toBe(
+			"big file\nadd submodule\n",
+		);
+
+		// A large file must not hide a secret in the file next to it.
+		await s.repo.writeFile("big.txt", "b\n".repeat(5_500_000));
+		await s.repo.writeFile(
+			"x.env.example",
+			`API_KEY=${fakeSecretForPattern("github-pat")}\n`,
+		);
+		await s.repo.git(["add", "."]);
+		await expect(s.repo.git(["commit", "-m", "leak"])).rejects.toThrow(
+			/skipped 1 [\s\S]*EG023|EG023[\s\S]*skipped 1 /,
+		);
+	});
+
 	it("installed hook blocks a commit containing a staged secret", async () => {
 		const s = await session();
 		const secret = fakeSecretForPattern("github-pat");
