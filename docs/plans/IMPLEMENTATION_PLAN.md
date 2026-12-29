@@ -163,7 +163,8 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M3 — Validation engine (6 h) — FR-06, FR-07, FR-08, FR-10
 
-### [ ] T3.1 Format coercion
+### [x] T3.1 Format coercion
+> Note: `number` accepts decimal and exponent notation only (rejecting `0x`/`0b`/`0o` and surrounding whitespace).
 - **Files:** `src/validate/formats.ts`, `test/validate/formats.test.ts`.
 - **Signature:** `coerce(spec: VarSpec, raw: string): { ok: true; value: unknown } | { ok: false; reason: string }`.
 - **Behaviour:** per FR-07. `int`: `/^[+-]?\d+$/` and safe integer; `number`: finite `Number()` and not empty/whitespace; `boolean`: `true/false/1/0/yes/no/on/off` case-insensitive; `url`: `new URL()` succeeds, protocol in allowlist if given; `port`: int 1–65535; `email`: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`; `enum`: exact match (case-sensitive); `json`: `JSON.parse`; then `pattern`, `min`, `max`. `reason` is human readable and never includes the raw value if `spec.secret`.
