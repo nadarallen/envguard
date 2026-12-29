@@ -28,6 +28,14 @@ export {
 	type VarSpec,
 	type VarType,
 } from "./schema/model.ts";
+export {
+	checkSkippable,
+	type ScanMode,
+	type ScanOptions,
+	type SkipReason,
+	scanParsed,
+	scanText,
+} from "./secrets/scan.ts";
 export { type CoerceResult, coerce } from "./validate/formats.ts";
 export {
 	type Source,

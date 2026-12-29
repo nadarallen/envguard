@@ -25,7 +25,7 @@ describe("patterns", () => {
 		expect(isPlaceholder("changeme")).toBe(true);
 		expect(isPlaceholder("  <token>  ")).toBe(true);
 		expect(isPlaceholder("your-api-key")).toBe(true);
-		expect(isPlaceholder("${VAR}")).toBe(true);
+		expect(isPlaceholder(["$", "{VAR}"].join(""))).toBe(true);
 		expect(isPlaceholder("xxxx")).toBe(true);
 		expect(isPlaceholder(crypto.randomBytes(24).toString("base64"))).toBe(
 			false,

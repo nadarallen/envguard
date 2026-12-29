@@ -238,7 +238,8 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/secrets`
 - **DoD:** standard DoD.
 
-### [ ] T4.3 Secret scanning
+### [x] T4.3 Secret scanning
+> Note: `secretKeys` adds key names to the secret-ish key set in `generic` mode; entropy length/threshold limits remain unchanged.
 - **Files:** `src/secrets/scan.ts`, `test/secrets/scan.test.ts`.
 - **Signature:** `scanText(text, { file, mode, secretKeys? }): Diagnostic[]`; `scanParsed(parsed: ParsedFile, mode, secretKeys?): Diagnostic[]`.
 - **Behaviour:** per ARCHITECTURE §5. `env` mode: EG020 for pattern match (error), EG021 for high entropy (warning). A `.env` file is meant to hold secrets and be git-ignored, so `env` mode is used only for env files that git tracks (see T4.4); untracked `.env` values are never reported. `example` mode: any finding → EG023. `generic` mode: assignment lines with secret-ish key names. Messages include key, rule label, file, line — never the value.
