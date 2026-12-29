@@ -13,6 +13,11 @@ export type {
 	Severity,
 } from "./report/diagnostic.ts";
 export {
+	type CreateEnvOptions,
+	createEnv,
+	EnvValidationError,
+} from "./runtime/create-env.ts";
+export {
 	Builder,
 	defineSchema,
 	e,

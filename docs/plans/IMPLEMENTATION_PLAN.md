@@ -325,7 +325,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M6 — Runtime, generate, init (6 h) — FR-14, FR-15, FR-16
 
-### [ ] T6.1 `createEnv`
+### [x] T6.1 `createEnv`
 - **Files:** `src/runtime/create-env.ts`, `test/runtime/create-env.test.ts`, `test/runtime/create-env.types.test.ts`.
 - **Signature:** see ARCHITECTURE §4.1.
 - **Behaviour:** `validate(schema, {kind:"process", env: source ?? process.env})`; on errors throw `EnvValidationError` (message: `Invalid environment:\n  - PORT: must be …` one line per error, redacted); returns `Object.freeze(values)`; warnings ignored.
