@@ -7,6 +7,7 @@ import {
 } from "../../report/diagnostic.ts";
 import { formatGithub } from "../../report/github.ts";
 import { formatJson } from "../../report/json.ts";
+import { sanitizeText } from "../../report/sanitize.ts";
 import { formatText } from "../../report/text.ts";
 import { checkSkippable, type ScanMode, scanText } from "../../secrets/scan.ts";
 import type { Io } from "../io.ts";
@@ -74,15 +75,24 @@ export async function runScan(
 			isRepo = await io.git.isRepo();
 		} catch {
 			io.stderr("error: git is unavailable\n");
+			if (opts.format === "json") {
+				io.stdout(formatJson([]));
+			}
 			return 2;
 		}
 		if (!isRepo) {
 			io.stderr("error: not a git repository\n");
+			if (opts.format === "json") {
+				io.stdout(formatJson([]));
+			}
 			return 2;
 		}
 
 		const stagedFiles = await io.git.stagedFiles();
 		if (stagedFiles.length === 0) {
+			if (opts.format === "json") {
+				io.stdout(formatJson([]));
+			}
 			return 0;
 		}
 
@@ -102,7 +112,9 @@ export async function runScan(
 				skippedCount++;
 				continue;
 			}
-			diagnostics.push(...scanText(content, { file: filePath, mode }));
+			for (const d of scanText(content, { file: filePath, mode })) {
+				diagnostics.push(d);
+			}
 		}
 	} else {
 		for (const fileArg of opts.files) {
@@ -112,12 +124,12 @@ export async function runScan(
 			try {
 				content = await io.readFile(resolved);
 			} catch {
-				io.stderr(`error: cannot read file: ${fileArg}\n`);
+				io.stderr(`error: cannot read file: ${sanitizeText(fileArg)}\n`);
 				hadIoError = true;
 				continue;
 			}
 			if (content === null) {
-				io.stderr(`error: file not found: ${fileArg}\n`);
+				io.stderr(`error: file not found: ${sanitizeText(fileArg)}\n`);
 				hadIoError = true;
 				continue;
 			}
@@ -126,7 +138,9 @@ export async function runScan(
 				continue;
 			}
 			const mode = scanModeForFile(displayPath);
-			diagnostics.push(...scanText(content, { file: displayPath, mode }));
+			for (const d of scanText(content, { file: displayPath, mode })) {
+				diagnostics.push(d);
+			}
 		}
 	}
 

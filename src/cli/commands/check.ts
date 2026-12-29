@@ -8,6 +8,7 @@ import {
 } from "../../report/diagnostic.ts";
 import { formatGithub } from "../../report/github.ts";
 import { formatJson } from "../../report/json.ts";
+import { sanitizeText } from "../../report/sanitize.ts";
 import { formatText } from "../../report/text.ts";
 import { compileJsonSchema } from "../../schema/json.ts";
 import { loadSchema } from "../../schema/load.ts";
@@ -28,6 +29,12 @@ export interface CheckOptions {
 	format: "text" | "json" | "github";
 	maxWarnings?: number;
 	quiet: boolean;
+}
+
+function appendAll(target: Diagnostic[], items: readonly Diagnostic[]): void {
+	for (const item of items) {
+		target.push(item);
+	}
 }
 
 function toRelativePosix(cwd: string, targetPath: string): string {
@@ -85,7 +92,10 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 		schema = await resolveAndLoadSchema(opts.schema, io);
 	} catch (err) {
 		if (err instanceof SchemaError) {
-			io.stderr(`${err.message}\n`);
+			io.stderr(`${sanitizeText(err.message, { preserveNewlines: true })}\n`);
+			if (opts.format === "json") {
+				io.stdout(formatJson([]));
+			}
 			return 2;
 		}
 		throw err;
@@ -103,7 +113,7 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 		const envContent = await io.readFile(envPath);
 		if (envContent === null) {
 			if (!opts.quiet) {
-				io.stderr(`notice: env file not found: ${envRel}\n`);
+				io.stderr(`notice: env file not found: ${sanitizeText(envRel)}\n`);
 			}
 			parsedEnv = { file: envRel, entries: [], diagnostics: [] };
 			source = { kind: "file", parsed: parsedEnv };
@@ -113,9 +123,11 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 		}
 	}
 
-	const diagnostics: Diagnostic[] = [
-		...validate(schema, source, { strict: opts.strict }).diagnostics,
-	];
+	const diagnostics: Diagnostic[] = [];
+	appendAll(
+		diagnostics,
+		validate(schema, source, { strict: opts.strict }).diagnostics,
+	);
 
 	let parsedExample: ParsedFile | undefined;
 	if (!opts.noDrift || !opts.noSecrets) {
@@ -124,13 +136,17 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 		const exampleContent = await io.readFile(examplePath);
 		if (exampleContent === null) {
 			if (!opts.noDrift && !opts.quiet) {
-				io.stderr(`notice: example file not found: ${exampleRel}\n`);
+				io.stderr(
+					`notice: example file not found: ${sanitizeText(exampleRel)}\n`,
+				);
 			}
 		} else {
 			parsedExample = parseDotenv(exampleContent, exampleRel);
+			appendAll(diagnostics, parsedExample.diagnostics);
 			if (!opts.noDrift) {
-				diagnostics.push(
-					...checkDrift(
+				appendAll(
+					diagnostics,
+					checkDrift(
 						parsedEnv !== undefined
 							? { schema, example: parsedExample, env: parsedEnv }
 							: { schema, example: parsedExample },
@@ -142,7 +158,7 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 
 	if (!opts.noSecrets) {
 		if (parsedExample !== undefined) {
-			diagnostics.push(...scanParsed(parsedExample, "example"));
+			appendAll(diagnostics, scanParsed(parsedExample, "example"));
 		}
 		try {
 			const isRepo = await io.git.isRepo();
@@ -153,7 +169,7 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 					);
 				}
 			} else {
-				diagnostics.push(...(await trackedEnvFindings(io.git)));
+				appendAll(diagnostics, await trackedEnvFindings(io.git));
 				if (
 					!opts.fromProcess &&
 					parsedEnv !== undefined &&
@@ -161,7 +177,7 @@ export async function runCheck(opts: CheckOptions, io: Io): Promise<number> {
 				) {
 					const tracked = await io.git.trackedFiles([envRel]);
 					if (tracked.includes(envRel)) {
-						diagnostics.push(...scanParsed(parsedEnv, "env"));
+						appendAll(diagnostics, scanParsed(parsedEnv, "env"));
 					}
 				}
 			}

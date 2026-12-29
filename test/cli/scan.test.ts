@@ -87,6 +87,18 @@ describe("cli scan", () => {
 		expect(code).toBe(0);
 		expect(io.out.join("")).toBe("");
 		expect(io.err.join("")).toBe("");
+
+		const ioJson = createMemoryIo({
+			staged: {},
+		});
+		const codeJson = await main(
+			["scan", "--staged", "--format", "json"],
+			ioJson,
+		);
+		expect(codeJson).toBe(0);
+		const parsed = JSON.parse(ioJson.out.join(""));
+		expect(parsed.diagnostics).toEqual([]);
+		expect(ioJson.err.join("")).toBe("");
 	});
 
 	it("exits 2 when files and --staged are both passed", async () => {

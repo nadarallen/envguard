@@ -1,4 +1,5 @@
 import { VERSION } from "../index.ts";
+import { sanitizeText } from "../report/sanitize.ts";
 import { CHECK_HELP, GENERAL_HELP, parseArgs, SCAN_HELP } from "./args.ts";
 import { runCheck } from "./commands/check.ts";
 import { runScan } from "./commands/scan.ts";
@@ -21,7 +22,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
 			);
 			return 0;
 		case "error":
-			io.stderr(parsed.message);
+			io.stderr(sanitizeText(parsed.message, { preserveNewlines: true }));
 			return 2;
 		case "check":
 			return runCheck(parsed.options, io);

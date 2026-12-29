@@ -1,23 +1,8 @@
 import { type Diagnostic, RULES } from "./diagnostic.ts";
-
-function escapeControlChars(value: string): string {
-	let out = "";
-	for (const ch of value) {
-		const code = ch.codePointAt(0);
-		if (
-			code !== undefined &&
-			((code < 0x20 && ch !== "\r" && ch !== "\n") || code === 0x7f)
-		) {
-			out += `\\x${code.toString(16).padStart(2, "0")}`;
-		} else {
-			out += ch;
-		}
-	}
-	return out;
-}
+import { sanitizeText } from "./sanitize.ts";
 
 function escapeMessage(value: string): string {
-	return escapeControlChars(value)
+	return sanitizeText(value, { preserveNewlines: true })
 		.replace(/%/g, "%25")
 		.replace(/\r/g, "%0D")
 		.replace(/\n/g, "%0A");

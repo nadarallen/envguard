@@ -1,4 +1,5 @@
 import { type Diagnostic, sortDiagnostics, summarize } from "./diagnostic.ts";
+import { sanitizeText } from "./sanitize.ts";
 
 export interface TextFormatOptions {
 	color?: boolean;
@@ -15,27 +16,6 @@ const ANSI = {
 
 function style(text: string, code: string, color: boolean): string {
 	return color ? `${code}${text}${ANSI.reset}` : text;
-}
-
-function sanitizeText(value: string): string {
-	let out = "";
-	for (const ch of value) {
-		if (ch === "\n") {
-			out += "\\n";
-		} else if (ch === "\r") {
-			out += "\\r";
-		} else if (ch === "\t") {
-			out += "\\t";
-		} else {
-			const code = ch.codePointAt(0);
-			if (code !== undefined && (code < 0x20 || code === 0x7f)) {
-				out += `\\x${code.toString(16).padStart(2, "0")}`;
-			} else {
-				out += ch;
-			}
-		}
-	}
-	return out;
 }
 
 function formatPosition(d: Diagnostic): string {
@@ -69,13 +49,16 @@ export function formatText(
 		list.push(d);
 	}
 
-	const posWidth = Math.max(...sorted.map((d) => formatPosition(d).length), 1);
-	const keyWidth = Math.max(
-		...sorted.map((d) =>
-			d.key !== undefined ? sanitizeText(d.key).length : 0,
-		),
-		0,
-	);
+	let posWidth = 1;
+	let keyWidth = 0;
+	for (const d of sorted) {
+		const posLen = formatPosition(d).length;
+		if (posLen > posWidth) posWidth = posLen;
+		if (d.key !== undefined) {
+			const keyLen = sanitizeText(d.key).length;
+			if (keyLen > keyWidth) keyWidth = keyLen;
+		}
+	}
 
 	const sections: string[] = [];
 	for (const [heading, items] of groups) {

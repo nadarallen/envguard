@@ -89,7 +89,7 @@ function compareOptionalNumbers(
 export function sortDiagnostics(
 	diagnostics: readonly Diagnostic[],
 ): Diagnostic[] {
-	return [...diagnostics].sort((a, b) => {
+	return diagnostics.slice().sort((a, b) => {
 		const byFile = compareOptionalStrings(a.file, b.file);
 		if (byFile !== 0) return byFile;
 		const byLine = compareOptionalNumbers(a.line, b.line);

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { main } from "../../src/cli/main.ts";
 import { type Diagnostic, diag } from "../../src/report/diagnostic.ts";
 import { formatGithub } from "../../src/report/github.ts";
 import { formatJson } from "../../src/report/json.ts";
-import { redact } from "../../src/report/redact.ts";
 import { formatText } from "../../src/report/text.ts";
+import { createMemoryIo } from "../helpers/memory-io.ts";
 
 const sampleDiagnostics: Diagnostic[] = [
 	diag("EG003", "PORT must be an integer between 1 and 65535", {
@@ -105,22 +106,81 @@ describe("reporters", () => {
 		);
 	});
 
-	it("no reporter leaks a planted secret", () => {
-		const planted = ["super", "secret", "token", "98765"].join("-");
-		const secretDiag = diag(
-			"EG020",
-			`Potential secret detected (${redact(planted)})`,
-			{
-				file: ".env",
-				line: 4,
-				column: 1,
-				key: "API_TOKEN",
-			},
-		);
+	it("escapes U+009b in key and file name in text and github formats", () => {
+		const d = diag("EG003", "bad value", {
+			file: "bad\u009bfile.env",
+			key: "BAD\u009bKEY",
+			line: 1,
+		});
+		const textOut = formatText([d], { color: false });
+		expect(textOut).not.toContain("\u009b");
+		expect(textOut).toContain("bad\\x9bfile.env");
+		expect(textOut).toContain("BAD\\x9bKEY");
 
-		expect(formatText([secretDiag], { color: false })).not.toContain(planted);
-		expect(formatText([secretDiag], { color: true })).not.toContain(planted);
-		expect(formatJson([secretDiag])).not.toContain(planted);
-		expect(formatGithub([secretDiag])).not.toContain(planted);
+		const ghOut = formatGithub([d]);
+		expect(ghOut).not.toContain("\u009b");
+		expect(ghOut).toContain("bad\\x9bfile.env");
+	});
+
+	it("formats 200,000 findings through formatText without stack overflow", () => {
+		const many = Array.from({ length: 200_000 }, (_, i) =>
+			diag("EG003", `bad ${i}`, {
+				file: ".env",
+				key: `KEY_${i}`,
+				line: i + 1,
+			}),
+		);
+		const out = formatText(many, { color: false });
+		expect(out).toContain("200000 errors");
+	});
+
+	it("no reporter leaks a planted secret", async () => {
+		const planted = ["super", "secret", "token", "987654321"].join("-");
+		const schemaJson = JSON.stringify({
+			vars: {
+				API_TOKEN: { type: "port", secret: true },
+			},
+		});
+
+		const assertNoLeak = (output: string) => {
+			expect(output).not.toContain(planted);
+			for (let i = 0; i <= planted.length - 8; i++) {
+				expect(output).not.toContain(planted.slice(i, i + 8));
+			}
+		};
+
+		for (const format of ["text", "json", "github"] as const) {
+			const ioFile = createMemoryIo({
+				files: {
+					"/workspace/env.schema.json": schemaJson,
+					"/workspace/.env": `API_TOKEN=${planted}\n`,
+				},
+			});
+			const codeFile = await main(
+				["check", "--no-drift", "--no-secrets", "--format", format],
+				ioFile,
+			);
+			expect(ioFile.err.join("")).toBe("");
+			expect(codeFile).toBe(1);
+			assertNoLeak(ioFile.out.join("") + ioFile.err.join(""));
+
+			const ioProc = createMemoryIo({
+				files: { "/workspace/env.schema.json": schemaJson },
+				env: { API_TOKEN: planted },
+			});
+			const codeProc = await main(
+				[
+					"check",
+					"--from-process",
+					"--no-drift",
+					"--no-secrets",
+					"--format",
+					format,
+				],
+				ioProc,
+			);
+			expect(codeProc).toBe(1);
+			assertNoLeak(ioProc.out.join("") + ioProc.err.join(""));
+		}
 	});
 });
