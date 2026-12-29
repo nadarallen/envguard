@@ -29,6 +29,11 @@ export {
 	type VarType,
 } from "./schema/model.ts";
 export {
+	createGit,
+	type GitPort,
+	trackedEnvFindings,
+} from "./secrets/git.ts";
+export {
 	checkSkippable,
 	type ScanMode,
 	type ScanOptions,

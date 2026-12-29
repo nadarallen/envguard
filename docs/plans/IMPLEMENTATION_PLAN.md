@@ -255,7 +255,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/secrets`
 - **DoD:** standard DoD.
 
-### [ ] T4.4 Git port
+### [x] T4.4 Git port
 - **Files:** `src/secrets/git.ts`, `test/secrets/git.test.ts`, `test/helpers/temp-git.ts`.
 - **Signatures:** `interface GitPort { isRepo(): Promise<boolean>; trackedFiles(glob: string[]): Promise<string[]>; stagedFiles(): Promise<string[]>; readStaged(path: string): Promise<string>; hooksDir(): Promise<string> }`; `createGit(cwd: string): GitPort` using `execFile("git", [...args, "--", ...paths])`; `trackedEnvFindings(git): Promise<Diagnostic[]>` → EG022 for tracked `.env`, `.env.*` except `.env.example`/`.env.sample`/`.env.template`.
 - **Tests (`describe.runIf(hasGit)`):**
