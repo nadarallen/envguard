@@ -273,7 +273,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M5 — Reporters and CLI (7 h) — FR-05, FR-10, FR-13, FR-17, FR-18
 
-### [ ] T5.1 Reporters
+### [x] T5.1 Reporters
 - **Files:** `src/report/text.ts`, `src/report/json.ts`, `src/report/github.ts`, `test/report/reporters.test.ts`.
 - **Signatures:** `formatText(d, { color })`, `formatJson(d)`, `formatGithub(d)` (ARCHITECTURE §4.2).
 - **Behaviour:** text groups by file, shows `line:col  severity  CODE  message`, then a summary line `✖ 2 errors, 1 warning` / `✔ No problems found`; ANSI colour only when `color`. GitHub: escape `%`, `\r`, `\n` in messages and `,`/`:` in properties per the workflow-command spec.
