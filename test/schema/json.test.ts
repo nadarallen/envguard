@@ -146,15 +146,22 @@ describe("compileJsonSchema", () => {
 		expect(() => compileJsonSchema({})).toThrowError(/\/vars/);
 	});
 
-	it("coerces numeric defaults given as strings and accepts empty vars", () => {
-		const schema = compileJsonSchema({
-			vars: {
-				PORT: { type: "port", default: "3000" },
-				RATIO: { type: "number", default: "1.5" },
-			},
-		});
-		expect(schema.vars.PORT?.default).toBe(3000);
-		expect(schema.vars.RATIO?.default).toBe(1.5);
+	it("rejects numeric defaults given as strings and accepts empty vars", () => {
+		expect(() =>
+			compileJsonSchema({
+				vars: {
+					PORT: { type: "port", default: "3000" },
+				},
+			}),
+		).toThrowError(/without quotes/);
+
+		expect(() =>
+			compileJsonSchema({
+				vars: {
+					RATIO: { type: "number", default: "1.5" },
+				},
+			}),
+		).toThrowError(/without quotes/);
 
 		const empty = compileJsonSchema({ vars: {} });
 		expect(Object.keys(empty.vars)).toHaveLength(0);

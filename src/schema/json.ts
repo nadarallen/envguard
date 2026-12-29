@@ -1,4 +1,3 @@
-import { assertDefault, NO_RANGE_TYPES, PATTERN_TYPES } from "./builders.ts";
 import {
 	IDENTIFIER_RE,
 	type Schema,
@@ -6,18 +5,12 @@ import {
 	type VarSpec,
 	type VarType,
 } from "./model.ts";
-
-const VAR_TYPES = new Set<VarType>([
-	"string",
-	"int",
-	"number",
-	"boolean",
-	"url",
-	"port",
-	"email",
-	"enum",
-	"json",
-]);
+import {
+	isPlainObject,
+	VAR_TYPES,
+	validateSchema,
+	validateVarSpec,
+} from "./validate.ts";
 
 const TOP_LEVEL_KEYS = new Set(["strict", "vars", "$schema"]);
 const VAR_SPEC_KEYS = new Set([
@@ -45,10 +38,6 @@ function pointer(...segments: string[]): string {
 function fail(ptr: string, reason: string, path?: string): never {
 	const prefix = path !== undefined ? `${path}: ` : "";
 	throw new SchemaError(`${prefix}${ptr}: ${reason}`, path);
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function checkUnknownKeys(
@@ -112,164 +101,20 @@ function compileVarSpec(key: string, raw: unknown, path?: string): VarSpec {
 		);
 	}
 
-	const spec: VarSpec = {
+	const spec: Record<string, unknown> = {
 		type,
 		required: !optional,
 		secret,
 	};
+	if (Object.hasOwn(raw, "description")) spec.description = raw.description;
+	if (Object.hasOwn(raw, "pattern")) spec.pattern = raw.pattern;
+	if (Object.hasOwn(raw, "min")) spec.min = raw.min;
+	if (Object.hasOwn(raw, "max")) spec.max = raw.max;
+	if (Object.hasOwn(raw, "values")) spec.values = raw.values;
+	if (Object.hasOwn(raw, "protocols")) spec.protocols = raw.protocols;
+	if (hasDefault) spec.default = raw.default;
 
-	if (Object.hasOwn(raw, "description")) {
-		if (typeof raw.description !== "string") {
-			fail(pointer(...base, "description"), "expected string", path);
-		}
-		spec.description = raw.description;
-	}
-
-	if (Object.hasOwn(raw, "pattern")) {
-		if (!PATTERN_TYPES.has(type)) {
-			fail(
-				pointer(...base, "pattern"),
-				`pattern is not supported on type "${type}"`,
-				path,
-			);
-		}
-		if (typeof raw.pattern !== "string") {
-			fail(pointer(...base, "pattern"), "expected string", path);
-		}
-		try {
-			new RegExp(raw.pattern);
-		} catch {
-			fail(pointer(...base, "pattern"), "invalid regular expression", path);
-		}
-		spec.pattern = raw.pattern;
-	}
-
-	if (Object.hasOwn(raw, "min")) {
-		if (NO_RANGE_TYPES.has(type)) {
-			fail(
-				pointer(...base, "min"),
-				`min is not supported on type "${type}"`,
-				path,
-			);
-		}
-		if (typeof raw.min !== "number" || !Number.isFinite(raw.min)) {
-			fail(pointer(...base, "min"), "expected finite number", path);
-		}
-		spec.min = raw.min;
-	}
-
-	if (Object.hasOwn(raw, "max")) {
-		if (NO_RANGE_TYPES.has(type)) {
-			fail(
-				pointer(...base, "max"),
-				`max is not supported on type "${type}"`,
-				path,
-			);
-		}
-		if (typeof raw.max !== "number" || !Number.isFinite(raw.max)) {
-			fail(pointer(...base, "max"), "expected finite number", path);
-		}
-		spec.max = raw.max;
-	}
-
-	if (spec.min !== undefined && spec.max !== undefined && spec.min > spec.max) {
-		fail(
-			pointer(...base, "min"),
-			`min (${spec.min}) cannot be greater than max (${spec.max})`,
-			path,
-		);
-	}
-
-	if (type === "enum") {
-		if (!Object.hasOwn(raw, "values") || !Array.isArray(raw.values)) {
-			fail(
-				pointer(...base, "values"),
-				"enum requires a non-empty array of values",
-				path,
-			);
-		}
-		if (raw.values.length === 0) {
-			fail(pointer(...base, "values"), "enum values must not be empty", path);
-		}
-		for (let i = 0; i < raw.values.length; i++) {
-			if (typeof raw.values[i] !== "string") {
-				fail(pointer(...base, "values", String(i)), "expected string", path);
-			}
-		}
-		const values = raw.values as string[];
-		if (new Set(values).size !== values.length) {
-			fail(pointer(...base, "values"), "enum values must be unique", path);
-		}
-		spec.values = [...values];
-	} else if (Object.hasOwn(raw, "values")) {
-		fail(
-			pointer(...base, "values"),
-			`values is only allowed on type "enum"`,
-			path,
-		);
-	}
-
-	if (Object.hasOwn(raw, "protocols")) {
-		if (type !== "url") {
-			fail(
-				pointer(...base, "protocols"),
-				`protocols is only allowed on type "url"`,
-				path,
-			);
-		}
-		if (!Array.isArray(raw.protocols) || raw.protocols.length === 0) {
-			fail(
-				pointer(...base, "protocols"),
-				"protocols must be a non-empty array of strings",
-				path,
-			);
-		}
-		const protocols: string[] = [];
-		for (let i = 0; i < raw.protocols.length; i++) {
-			const item = raw.protocols[i];
-			if (typeof item !== "string") {
-				fail(pointer(...base, "protocols", String(i)), "expected string", path);
-			}
-			protocols.push(item.replace(/:$/, "").toLowerCase());
-		}
-		spec.protocols = protocols;
-	}
-
-	if (hasDefault) {
-		let def = raw.default;
-		if (
-			(type === "int" || type === "number" || type === "port") &&
-			typeof def === "string" &&
-			def.trim() !== ""
-		) {
-			const parsed = Number(def);
-			if (Number.isFinite(parsed)) {
-				def = parsed;
-			}
-		}
-		if (
-			typeof def !== "string" &&
-			typeof def !== "number" &&
-			typeof def !== "boolean"
-		) {
-			fail(
-				pointer(...base, "default"),
-				"default must be a string, number, or boolean",
-				path,
-			);
-		}
-		spec.default = def;
-		try {
-			assertDefault(key, spec);
-		} catch (err) {
-			if (err instanceof SchemaError) {
-				fail(pointer(...base, "default"), err.message, path);
-			}
-			throw err;
-		}
-	}
-
-	return spec;
+	return validateVarSpec(key, spec, path);
 }
 
 /**
@@ -302,8 +147,11 @@ export function compileJsonSchema(doc: unknown, path?: string): Schema {
 		outVars[key] = compileVarSpec(key, doc.vars[key], path);
 	}
 
-	return {
-		vars: outVars,
-		options: { strict },
-	};
+	return validateSchema(
+		{
+			vars: outVars,
+			options: { strict },
+		},
+		path,
+	);
 }

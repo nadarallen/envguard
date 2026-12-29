@@ -16,6 +16,7 @@ export {
 export { compileJsonSchema } from "./schema/json.ts";
 export { loadSchema } from "./schema/load.ts";
 export {
+	type JsonValue,
 	type Schema,
 	SchemaError,
 	type VarSpec,

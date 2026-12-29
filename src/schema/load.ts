@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compileJsonSchema } from "./json.ts";
 import { type Schema, SchemaError } from "./model.ts";
 import { ensureResolveHook } from "./resolve-hook.ts";
+import { validateSchema } from "./validate.ts";
 
 export const SCHEMA_FILENAMES = [
 	"env.schema.ts",
@@ -70,7 +71,20 @@ export async function loadSchema(
 ): Promise<Schema> {
 	let resolvedPath: string;
 	if (path !== undefined) {
-		const rawPath = path.startsWith("file:") ? fileURLToPath(path) : path;
+		let rawPath: string;
+		if (path.startsWith("file:")) {
+			try {
+				rawPath = fileURLToPath(path);
+			} catch (err) {
+				throw new SchemaError(
+					`${path}: Invalid file URL: ${errorMessage(err)}`,
+					path,
+					{ cause: err },
+				);
+			}
+		} else {
+			rawPath = path;
+		}
 		resolvedPath = resolve(cwd, rawPath);
 		if (!isFile(resolvedPath)) {
 			throw new SchemaError(
@@ -152,7 +166,7 @@ export async function loadSchema(
 	}
 
 	if (isCompiledSchema(mod.default)) {
-		return mod.default;
+		return validateSchema(mod.default, resolvedPath);
 	}
 
 	try {

@@ -9,10 +9,13 @@ export type VarType =
 	| "enum"
 	| "json";
 
+export type JsonValue =
+	string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
 export interface VarSpec {
 	type: VarType;
 	required: boolean;
-	default?: string | number | boolean;
+	default?: JsonValue;
 	secret: boolean;
 	description?: string;
 	pattern?: string;
