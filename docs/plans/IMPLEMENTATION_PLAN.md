@@ -221,7 +221,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/drift`
 - **DoD:** standard DoD.
 
-### [ ] T4.2 Entropy and patterns
+### [x] T4.2 Entropy and patterns
 - **Files:** `src/secrets/entropy.ts`, `src/secrets/patterns.ts`, `test/secrets/entropy.test.ts`, `test/secrets/patterns.test.ts`, `test/helpers/fake-secrets.ts`.
 - **Signatures:** `shannonEntropy(s: string): number`; `charsetOf(s): "hex" | "base64" | "other"`; `isHighEntropy(s): boolean`; `const PATTERNS: readonly { id: string; label: string; re: RegExp }[]`; `matchKnownPattern(s): { id: string; label: string } | null`; `isPlaceholder(s): boolean`.
 - **Behaviour:** thresholds per ARCHITECTURE §5. `fake-secrets.ts` builds one sample per pattern by concatenation at runtime.
