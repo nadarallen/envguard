@@ -184,7 +184,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/validate`
 - **DoD:** standard DoD; replace `assertDefault` in builders with `coerce`.
 
-### [ ] T3.2 `validate()`
+### [x] T3.2 `validate()`
 - **Files:** `src/validate/validate.ts`, `test/validate/validate.test.ts`.
 - **Signature:** `validate(schema: Schema, source: Source, opts?: { strict?: boolean }): { ok: boolean; values: Record<string, unknown>; diagnostics: Diagnostic[] }`.
 - **Behaviour:** For each schema key: absent → default (coerced) or EG001 if required, nothing if optional; present-but-empty → EG004 if required and no default, else treat as absent; otherwise `coerce` → EG003 on failure. Extra keys (in source, not in schema) → EG002 (error when `strict` from opts or schema). For `process` sources, extra-key checks are **off** (process env is full of unrelated vars). File sources carry `line`/`column`/`file` into diagnostics; also include the parser's diagnostics. `ok` = no error-severity diagnostics.

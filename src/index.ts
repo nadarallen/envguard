@@ -6,6 +6,11 @@ export {
 	parseDotenv,
 	type QuoteKind,
 } from "./parse/dotenv.ts";
+export type {
+	Diagnostic,
+	RuleCode,
+	Severity,
+} from "./report/diagnostic.ts";
 export {
 	Builder,
 	defineSchema,
@@ -22,3 +27,10 @@ export {
 	type VarSpec,
 	type VarType,
 } from "./schema/model.ts";
+export { type CoerceResult, coerce } from "./validate/formats.ts";
+export {
+	type Source,
+	type ValidateOptions,
+	type ValidateResult,
+	validate,
+} from "./validate/validate.ts";
