@@ -211,6 +211,11 @@ export function defineSchema<
 	for (const key of Object.keys(vars)) {
 		const builder = vars[key];
 		if (builder === undefined) continue;
+		if (typeof builder?.toSpec !== "function") {
+			throw new SchemaError(
+				`"${key}" must be a builder such as e.string(), directly in defineSchema({ ... })`,
+			);
+		}
 		rawVars[key] = builder.toSpec();
 	}
 	return validateSchema({

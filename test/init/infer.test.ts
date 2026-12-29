@@ -172,12 +172,11 @@ describe("inferSchema", () => {
 		const tsCode = renderSchemaTs(s)
 			.replace('import { defineSchema, e } from "envguard";', "")
 			.replace("export default ", "return ");
-		const tsSchema = new Function("defineSchema", "e", tsCode)(
-			(def: { vars: Parameters<typeof defineSchema>[0] }) =>
-				defineSchema(def.vars),
-			e,
-		);
+		const tsSchema = new Function("defineSchema", "e", tsCode)(defineSchema, e);
 		expect(tsSchema).toEqual(s);
+		expect(
+			renderSchemaTs({ vars: s.vars, options: { strict: true } }),
+		).toContain("}, { strict: true });");
 
 		const io = createMemoryIo({
 			files: {

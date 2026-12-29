@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { defineSchema, e, SchemaError } from "../../src/index.ts";
 
 describe("schema builders", () => {
+	it("names the variable when a value is not a builder", () => {
+		const wrong = { vars: { PORT: e.port() } } as unknown as Parameters<
+			typeof defineSchema
+		>[0];
+		expect(() => defineSchema(wrong)).toThrow(/"vars" must be a builder/);
+	});
+
 	it.each([
 		[
 			"string",

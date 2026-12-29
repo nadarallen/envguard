@@ -256,16 +256,10 @@ export function renderSchemaTs(schema: Schema): string {
 		"export default defineSchema({",
 	];
 
-	if (schema.options.strict) {
-		lines.push("\tstrict: true,");
-	}
-
-	lines.push("\tvars: {");
 	for (const [key, spec] of Object.entries(schema.vars)) {
-		lines.push(`\t\t${key}: ${renderBuilderExpr(spec)},`);
+		lines.push(`\t${key}: ${renderBuilderExpr(spec)},`);
 	}
-	lines.push("\t},");
-	lines.push("});");
+	lines.push(schema.options.strict ? "}, { strict: true });" : "});");
 	lines.push("");
 
 	return lines.join("\n");

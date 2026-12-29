@@ -49,6 +49,27 @@ describe("examples/demo", () => {
 		expect(out).not.toContain("not-a-real-secret");
 	});
 
+	it.each(["ts", "json"])(
+		"check and generate accept what init --format %s drafted",
+		async (format) => {
+			const run = await demo();
+			const { cwd } = run("--version");
+			await fs.rm(path.join(cwd, "env.schema.ts"));
+			await fs.rm(path.join(cwd, "env.schema.json"));
+			expect(run("init", "--format", format).code).toBe(0);
+			// The only finding is the example's empty SESSION_SECRET: the draft loads and is used.
+			const args = [
+				"--env",
+				".env.example",
+				"--no-secrets",
+				"--format",
+				"json",
+			];
+			expect(codes(run("check", ...args).out)).toEqual(["EG004"]);
+			expect(run("generate", "--out", "src/env.ts").code).toBe(0);
+		},
+	);
+
 	it("its valid environment passes", async () => {
 		const run = await demo();
 		const args = ["check", "--env", ".env.ci", "--example", ".env.ci"];
