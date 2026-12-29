@@ -62,7 +62,7 @@ export type VarType = "string" | "int" | "number" | "boolean" | "url" | "port" |
 export interface VarSpec {
   type: VarType;
   required: boolean;          // false when .optional() or a default is set
-  default?: string | number | boolean;
+  default?: JsonValue;       // string, number or boolean; type "json" takes any JSON value
   secret: boolean;            // affects redaction and secret rules
   description?: string;
   pattern?: string;           // RegExp source (string/url/email only)
@@ -189,7 +189,7 @@ envguard --version | --help | <command> --help
 }
 ```
 
-Rules: unknown top-level or per-var properties are errors (catch typos); `default` must itself validate against the spec; `values` required for and only allowed on `enum`; `protocols` only on `url`; `min ≤ max`.
+Rules: unknown top-level or per-var properties are errors (catch typos); `default` must itself validate against the spec and have the type of the variable (`3000`, not `"3000"`, for `int`), the same in JSON and builders; `values` required for and only allowed on `enum`; `protocols` only on `url`; `min ≤ max`.
 
 ### 4.4 GitHub Action (`action.yml`, composite)
 
