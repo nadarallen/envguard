@@ -13,6 +13,7 @@ export {
 	type InferEnv,
 	type TypedSchema,
 } from "./schema/builders.ts";
+export { compileJsonSchema } from "./schema/json.ts";
 export {
 	type Schema,
 	SchemaError,

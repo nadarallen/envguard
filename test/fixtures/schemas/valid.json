@@ -1,0 +1,25 @@
+{
+	"$schema": "https://envguard.dev/schema.json",
+	"strict": false,
+	"vars": {
+		"PORT": {
+			"type": "port",
+			"default": 3000,
+			"description": "HTTP port"
+		},
+		"NODE_ENV": {
+			"type": "enum",
+			"values": ["development", "test", "production"],
+			"default": "development"
+		},
+		"DATABASE_URL": {
+			"type": "url",
+			"protocols": ["postgres", "postgresql"],
+			"secret": true
+		},
+		"SENTRY_DSN": {
+			"type": "url",
+			"optional": true
+		}
+	}
+}

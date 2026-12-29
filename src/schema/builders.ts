@@ -6,8 +6,8 @@ import {
 	type VarType,
 } from "./model.ts";
 
-const PATTERN_TYPES = new Set<VarType>(["string", "url", "email"]);
-const NO_RANGE_TYPES = new Set<VarType>(["boolean", "enum", "json"]);
+export const PATTERN_TYPES = new Set<VarType>(["string", "url", "email"]);
+export const NO_RANGE_TYPES = new Set<VarType>(["boolean", "enum", "json"]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 declare const SCHEMA_TYPE: unique symbol;
@@ -225,7 +225,7 @@ function assertStringConstraints(
 	}
 }
 
-function assertDefault(key: string, spec: VarSpec): void {
+export function assertDefault(key: string, spec: VarSpec): void {
 	const val = spec.default;
 	if (val === undefined) return;
 

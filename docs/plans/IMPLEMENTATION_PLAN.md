@@ -126,8 +126,9 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/schema && npm run typecheck`
 - **DoD:** standard DoD.
 
-### [ ] T2.2 JSON schema compiler
+### [x] T2.2 JSON schema compiler
 - **Files:** `src/schema/json.ts`, `test/schema/json.test.ts`, `test/fixtures/schemas/*.json`.
+> Note: `$schema` at the top level is allowed and ignored (editors add it).
 - **Signature:** `compileJsonSchema(doc: unknown, path?: string): Schema` throws `SchemaError` with `path` and a JSON pointer in the message.
 - **Behaviour:** per ARCHITECTURE §4.3; `optional: true` → `required:false`; output is structurally identical to the builder output for the same definition.
 - **Tests:**
