@@ -1,4 +1,5 @@
 export const VERSION = "0.0.0";
+export { type CheckDriftInput, checkDrift } from "./drift/drift.ts";
 export {
 	type Entry,
 	lastValue,

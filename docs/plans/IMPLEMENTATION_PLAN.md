@@ -206,7 +206,7 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 
 ## M4 — Drift and secrets (7 h) — FR-09, FR-11, FR-12, FR-13
 
-### [ ] T4.1 Drift
+### [x] T4.1 Drift
 - **Files:** `src/drift/drift.ts`, `test/drift/drift.test.ts`.
 - **Signature:** `checkDrift({ schema, example?, env? }): Diagnostic[]`.
 - **Behaviour:** EG010 for schema keys missing from example (file `example.file`, line 1); EG011 for example keys not in schema (at their line); EG012 for env-file keys not in example (at their line; skipped when `env` is a process record). No example → `[]`.
