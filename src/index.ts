@@ -2,6 +2,11 @@ export const VERSION = "0.0.0";
 export { type CheckDriftInput, checkDrift } from "./drift/drift.ts";
 export { generateAccessor } from "./generate/accessor.ts";
 export {
+	inferSchema,
+	renderSchemaJson,
+	renderSchemaTs,
+} from "./init/infer.ts";
+export {
 	type Entry,
 	lastValue,
 	type ParsedFile,

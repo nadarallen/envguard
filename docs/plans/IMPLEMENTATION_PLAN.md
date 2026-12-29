@@ -354,7 +354,8 @@ Read first: [ARCHITECTURE.md](../ARCHITECTURE.md) (contracts), [REQUIREMENTS.md]
 - **Acceptance:** `npx vitest run test/generate test/cli`
 - **DoD:** standard DoD.
 
-### [ ] T6.3 `init`
+### [x] T6.3 `init`
+> Note: `inferSchema` accepts an optional `rawText?: string` parameter to extract preceding comment lines since `ParsedFile` does not store comments.
 - **Files:** `src/init/infer.ts`, `src/cli/commands/init.ts`, `test/init/infer.test.ts`, `test/cli/init.test.ts`.
 - **Signatures:** `inferSchema(parsed: ParsedFile): Schema`; `renderSchemaTs(schema): string`; `renderSchemaJson(schema): string`.
 - **Behaviour:** infer per FR-16: name ends with `PORT` and value int → `port`; `true/false` → boolean; int → int; parses as URL with `://` → url; else string. Name matches secret-ish regex → `secret: true`. Every key is `required: true` and no defaults are inferred (example values are placeholders); add `description` from the preceding comment line if any.

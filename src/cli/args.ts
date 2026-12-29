@@ -1,5 +1,6 @@
 import type { CheckOptions } from "./commands/check.ts";
 import type { GenerateOptions } from "./commands/generate.ts";
+import type { InitOptions } from "./commands/init.ts";
 import type { ScanCommandOptions } from "./commands/scan.ts";
 
 export type ParsedCommand =
@@ -8,6 +9,7 @@ export type ParsedCommand =
 	| { kind: "check"; options: CheckOptions }
 	| { kind: "scan"; options: ScanCommandOptions }
 	| { kind: "generate"; options: GenerateOptions }
+	| { kind: "init"; options: InitOptions }
 	| { kind: "error"; message: string };
 
 const VALID_FORMATS = new Set(["text", "json", "github"]);
@@ -391,6 +393,121 @@ function parseGenerateArgs(args: readonly string[]): ParsedCommand {
 	};
 }
 
+function parseInitArgs(argv: readonly string[]): ParsedCommand {
+	let example = ".env.example";
+	let format: "ts" | "json" = "ts";
+	let out: string | undefined;
+	let force = false;
+
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (arg === undefined) continue;
+
+		if (arg === "--help" || arg === "-h") {
+			return { kind: "help", command: "init" };
+		}
+		if (arg === "--force") {
+			force = true;
+			continue;
+		}
+
+		if (!arg.startsWith("-")) {
+			return usageError(
+				`error: unexpected argument '${arg}'`,
+				"Usage: envguard init [--example <path>] [--format ts|json] [--out <path>] [--force]",
+				"envguard init --help",
+			);
+		}
+
+		const eq = arg.indexOf("=");
+		const flag = eq === -1 ? arg : arg.slice(0, eq);
+		const takeValue = (): string | null => {
+			if (eq !== -1) return arg.slice(eq + 1);
+			if (i + 1 < argv.length) {
+				i += 1;
+				return argv[i] ?? null;
+			}
+			return null;
+		};
+
+		if (flag === "--example") {
+			const val = takeValue();
+			if (val === null || val === "") {
+				return usageError(
+					"error: --example requires a path",
+					"Usage: envguard init [--example <path>] [--format ts|json] [--out <path>] [--force]",
+					"envguard init --help",
+				);
+			}
+			example = val;
+			continue;
+		}
+
+		if (flag === "--format") {
+			const val = takeValue();
+			if (val !== "ts" && val !== "json") {
+				return usageError(
+					`error: invalid format '${val ?? ""}' (expected ts or json)`,
+					"Usage: envguard init [--example <path>] [--format ts|json] [--out <path>] [--force]",
+					"envguard init --help",
+				);
+			}
+			format = val;
+			continue;
+		}
+
+		if (flag === "--out") {
+			const val = takeValue();
+			if (val === null || val === "") {
+				return usageError(
+					"error: --out requires a path",
+					"Usage: envguard init [--example <path>] [--format ts|json] [--out <path>] [--force]",
+					"envguard init --help",
+				);
+			}
+			out = val;
+			continue;
+		}
+
+		return usageError(
+			`error: unknown option '${flag}'`,
+			"Usage: envguard init [--example <path>] [--format ts|json] [--out <path>] [--force]",
+			"envguard init --help",
+		);
+	}
+
+	return {
+		kind: "init",
+		options: {
+			example,
+			format,
+			...(out !== undefined ? { out } : {}),
+			force,
+		},
+	};
+}
+
+export const INIT_HELP = `envguard init - create a starter schema from an existing .env.example
+
+Usage:
+  envguard init [options]
+
+Options:
+  --example <path>       Path to .env.example file (default: .env.example)
+  --format <fmt>         Output format: ts or json (default: ts)
+  --out <path>           Output schema file path
+  --force                Overwrite an existing schema file
+  --help                 Show this help message
+
+Examples:
+  envguard init
+  envguard init --format json --out env.schema.json
+
+Exit codes:
+  0  Schema file written
+  2  Usage error, missing example, or target already exists without --force
+`;
+
 export function parseArgs(argv: readonly string[]): ParsedCommand {
 	if (argv.length === 0) {
 		return { kind: "help" };
@@ -411,6 +528,9 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
 	}
 	if (first === "generate") {
 		return parseGenerateArgs(argv.slice(1));
+	}
+	if (first === "init") {
+		return parseInitArgs(argv.slice(1));
 	}
 
 	return usageError(
